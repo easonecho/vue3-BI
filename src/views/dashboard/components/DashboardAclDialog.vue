@@ -192,6 +192,8 @@ async function save() {
     await updateDashboardAcl(props.dashboard.id, payload)
     ElMessage.success(t('dashboard.acl.saved'))
     visible.value = false
+  } catch {
+    // 拦截器已 toast；保存失败保持对话框打开供修改，避免 rejection 逃逸到 ErrorBoundary
   } finally {
     saving.value = false
   }

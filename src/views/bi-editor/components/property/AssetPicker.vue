@@ -150,6 +150,9 @@ async function loadMore() {
     })
     materials.value.push(...res.data.list)
     total.value = res.data.total
+  } catch {
+    // 拦截器已 toast；回滚页码并保留已加载列表，避免 rejection 逃逸到 ErrorBoundary
+    page.value--
   } finally {
     loading.value = false
   }

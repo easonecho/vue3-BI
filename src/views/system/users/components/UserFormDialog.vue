@@ -177,6 +177,8 @@ async function submitForm() {
     }
     visible.value = false
     emit('saved')
+  } catch {
+    // 拦截器已 toast；保存失败保持对话框打开供修正，避免 rejection 逃逸到 ErrorBoundary
   } finally {
     submitting.value = false
   }

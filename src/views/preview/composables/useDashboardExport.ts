@@ -18,6 +18,9 @@ export function useDashboardExport(getName: () => string) {
     try {
       const ok = await exportDashboardPng(getName())
       if (!ok) ElMessage.warning(i18n.global.t('previewPage.exportPngFailed'))
+    } catch {
+      // 导出失败提示用户，拦截 rejection 防止逃逸到 ErrorBoundary
+      ElMessage.warning(i18n.global.t('previewPage.exportPngFailed'))
     } finally {
       exportingType.value = null
     }
@@ -31,6 +34,9 @@ export function useDashboardExport(getName: () => string) {
       if (!ok) {
         ElMessage.warning(i18n.global.t('previewPage.exportPdfFailed'))
       }
+    } catch {
+      // 导出失败提示用户，拦截 rejection 防止逃逸到 ErrorBoundary
+      ElMessage.warning(i18n.global.t('previewPage.exportPdfFailed'))
     } finally {
       exportingType.value = null
     }

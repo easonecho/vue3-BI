@@ -66,6 +66,10 @@ export function createCanvasExport(deps: CanvasExportDeps): CanvasExportApi {
       if (!dataUrl) return false
       triggerDownload(dataUrl, buildFilename('png'))
       return true
+    } catch (e) {
+      // 拦截 rejection 防止逃逸到 ErrorBoundary 整页接管（与导出 PDF 的 catch 对齐）
+      console.error('[bi-editor] export PNG failed', e)
+      return false
     } finally {
       isExportingPng.value = false
     }

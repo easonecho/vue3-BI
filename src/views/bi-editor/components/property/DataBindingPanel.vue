@@ -191,6 +191,8 @@ async function loadDatasetList() {
     // 复用列表数据注册语义层元数据, 避免编辑器额外请求
     registerDatasetSemantics(datasetList.value)
     datasetListLoaded = true
+  } catch {
+    // 拦截器已 toast；不标记已加载，下次展开下拉可重试，避免 rejection 逃逸到 ErrorBoundary
   } finally {
     datasetListLoading.value = false
   }

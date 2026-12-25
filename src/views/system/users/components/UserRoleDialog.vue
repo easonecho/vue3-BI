@@ -75,6 +75,8 @@ async function submitRoleChange() {
     ElMessage.success(t('userPage.roleUpdated'))
     visible.value = false
     emit('saved')
+  } catch {
+    // 拦截器已 toast；分配失败保持对话框打开供重试，避免 rejection 逃逸到 ErrorBoundary
   } finally {
     submitting.value = false
   }

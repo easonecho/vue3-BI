@@ -302,6 +302,8 @@ async function loadFlatList() {
     })
     flatList.value = res.data.list
     total.value = res.data.total
+  } catch {
+    // 拦截器已 toast，保持空列表避免 rejection 逃逸到 ErrorBoundary（挂载期防整页接管）
   } finally {
     loading.value = false
   }
@@ -312,6 +314,8 @@ async function loadTreeList() {
   try {
     const res = await getDepartmentTree()
     treeList.value = res.data || []
+  } catch {
+    // 拦截器已 toast，保持空树避免 rejection 逃逸到 ErrorBoundary
   } finally {
     loading.value = false
   }
@@ -431,6 +435,8 @@ async function submitForm() {
       loadTreeList()
     }
     loadDeptTreeForSelect()
+  } catch {
+    // 拦截器已 toast；保存失败保持对话框打开供修正，避免 rejection 逃逸到 ErrorBoundary
   } finally {
     submitting.value = false
   }
@@ -448,7 +454,8 @@ async function handleDelete(row: Department) {
     }
     loadDeptTreeForSelect()
   } catch {
-    /* noop */
+    // 🔑 失败反馈由请求拦截器统一 toast (如「该部门下存在子部门，无法删除」);
+    //    此处吞掉 rejection 仅防逃逸到 ErrorBoundary, 失败时列表保持原状
   }
 }
 

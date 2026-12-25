@@ -56,24 +56,38 @@ async function loadCharts() {
     const res = await getChartList({ page: 1, pageSize: 20 })
     charts.value = res.data.list
     ElMessage.success(t('apiDemoPage.loadSuccess', { total: res.data.total }))
+  } catch {
+    // 拦截器已 toast，保持空列表避免 rejection 逃逸到 ErrorBoundary
   } finally {
     loading.value = false
   }
 }
 
 async function loadData(id: number) {
-  const res = await getChartData(id)
-  chartData.value = res.data.list
-  ElMessage.success(t('apiDemoPage.dataLoaded', { count: res.data.list.length }))
+  try {
+    const res = await getChartData(id)
+    chartData.value = res.data.list
+    ElMessage.success(t('apiDemoPage.dataLoaded', { count: res.data.list.length }))
+  } catch {
+    // 拦截器已 toast；失败时保留原数据，避免 rejection 逃逸到 ErrorBoundary
+  }
 }
 
 async function handleDelete(id: number) {
-  await ElMessageBox.confirm(t('apiDemoPage.deleteConfirm', { id }), t('apiDemoPage.deleteTitle'), {
-    type: 'warning',
-  })
-  await deleteChart(id)
-  ElMessage.success(t('apiDemoPage.deleteSuccess'))
-  loadCharts()
+  try {
+    await ElMessageBox.confirm(t('apiDemoPage.deleteConfirm', { id }), t('apiDemoPage.deleteTitle'), {
+      type: 'warning',
+    })
+  } catch {
+    return // 用户取消删除
+  }
+  try {
+    await deleteChart(id)
+    ElMessage.success(t('apiDemoPage.deleteSuccess'))
+    loadCharts()
+  } catch {
+    // 拦截器已 toast；删除失败保持列表现状，避免 rejection 逃逸到 ErrorBoundary
+  }
 }
 
 onMounted(() => {

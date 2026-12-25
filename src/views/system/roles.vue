@@ -246,6 +246,8 @@ async function loadList() {
     })
     list.value = res.data.list
     total.value = res.data.total
+  } catch {
+    // 拦截器已 toast，保持空列表避免 rejection 逃逸到 ErrorBoundary（挂载期防整页接管）
   } finally {
     loading.value = false
   }
@@ -361,6 +363,8 @@ async function submitForm() {
     }
     dialogVisible.value = false
     loadList()
+  } catch {
+    // 拦截器已 toast；保存失败保持对话框打开供修正，避免 rejection 逃逸到 ErrorBoundary
   } finally {
     submitting.value = false
   }
