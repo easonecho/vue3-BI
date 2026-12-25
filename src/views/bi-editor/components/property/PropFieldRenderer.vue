@@ -29,7 +29,7 @@
     <!-- 数字输入 -->
     <ElInputNumber
       v-else-if="field.type === 'number'"
-      :model-value="modelValue"
+      :model-value="coerceNumber(modelValue)"
       :min="field.min"
       :max="field.max"
       :step="field.step"
@@ -123,6 +123,20 @@ const { t } = useI18n()
 
 /** 🔑 根据 visibleWhen 条件决定是否渲染 */
 const visible = computed(() => isFieldVisible(props.field, props.allProps || {}))
+
+/**
+ * 🔑 number 字段防御转换：历史数据可能把展示用格式化字符串（如 "¥1,234,567"）存进
+ * props.value，ElInputNumber 只接受 number，直接透传会触发 prop 类型 warning。
+ * 剥离货币符号/千分位后转数字；无法解析时返回 undefined（输入框显示空，编辑后写回数字）。
+ */
+function coerceNumber(v: unknown): number | undefined {
+  if (typeof v === 'number') return v
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v.replace(/[^\d.-]/g, ''))
+    if (!Number.isNaN(n)) return n
+  }
+  return undefined
+}
 </script>
 
 <style scoped lang="less">

@@ -39,9 +39,9 @@
       </el-form-item>
       <el-form-item :label="t('materialPage.formType')" prop="type">
         <el-radio-group v-model="form.type">
-          <el-radio-button label="video">{{ t('materialPage.typeVideo') }}</el-radio-button>
-          <el-radio-button label="image">{{ t('materialPage.typeImage') }}</el-radio-button>
-          <el-radio-button label="decor">{{ t('materialPage.typeDecor') }}</el-radio-button>
+          <el-radio-button value="video">{{ t('materialPage.typeVideo') }}</el-radio-button>
+          <el-radio-button value="image">{{ t('materialPage.typeImage') }}</el-radio-button>
+          <el-radio-button value="decor">{{ t('materialPage.typeDecor') }}</el-radio-button>
         </el-radio-group>
       </el-form-item>
       <el-form-item :label="t('materialPage.formDescription')">
