@@ -293,6 +293,9 @@ async function submitForm() {
     }
     visible.value = false
     emit('saved')
+  } catch {
+    // 创建/更新失败（如名称重复、校验不通过）：拦截器已 toast 后端错误，
+    // 保持对话框打开让用户修正，吞掉异常避免整页被 ErrorBoundary 接管
   } finally {
     submitting.value = false
   }

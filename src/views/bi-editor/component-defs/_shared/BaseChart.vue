@@ -247,16 +247,46 @@ function initChart() {
     chartInstance.value.dispose()
     chartInstance.value = null
   }
-  chartInstance.value = init(chartRef.value)
-  bindChartEvents(chartInstance.value)
+  try {
+    chartInstance.value = init(chartRef.value)
+    bindChartEvents(chartInstance.value)
+  } catch (err) {
+    // 🔑 BUG-9 防御：编辑器内 chart init 可能与 resize 交错触发 echarts
+    //   轴范围计算竞态（axisModelCommonMixin TypeError，不影响视觉渲染）。
+    //   转为受控告警并保留组件信息用于定位，避免 uncaught error 污染控制台。
+    chartInstance.value = null
+    warnChartError('init', err)
+    return
+  }
   // 🔑 重新 init 后重置 firstOptionApplied，让首次 setOption 走同步路径触发入场动画
   firstOptionApplied = false
   // 🔑 初始化完成后立即应用待处理的 option，触发首次入场动画
   if (pendingOption) {
     const opt = pendingOption
     pendingOption = null
-    chartInstance.value.setOption(opt)
+    if (chartInstance.value) setOptionSafe(chartInstance.value, opt, false)
     firstOptionApplied = true
+  }
+}
+
+/** 受控图表错误告警：保留组件类型/ID + 错误堆栈，便于排查（如 BUG-9 的轴计算竞态） */
+function warnChartError(phase: string, err: unknown) {
+  console.warn(
+    `[BaseChart] echarts ${phase} 失败(已拦截, 组件=${props.comp.type}#${props.comp.id})`,
+    err,
+  )
+}
+
+/** setOption 安全封装：拦截 echarts 内部抛出的轴计算竞态错误（BUG-9） */
+function setOptionSafe(inst: ECharts, option: ECOption, lazy: boolean) {
+  try {
+    if (!lazy) {
+      inst.setOption(option)
+    } else {
+      inst.setOption(option, { lazyUpdate: true, replaceMerge: REPLACE_MERGE_KEYS })
+    }
+  } catch (err) {
+    warnChartError('setOption', err)
   }
 }
 
@@ -268,7 +298,12 @@ function handleResize() {
   if (resizeRafId !== null) return
   resizeRafId = requestAnimationFrame(() => {
     resizeRafId = null
-    chartInstance.value?.resize()
+    try {
+      chartInstance.value?.resize()
+    } catch (err) {
+      // 🔑 BUG-9 防御：resize 与 update 交错时的 echarts 轴计算竞态，见 initChart 注释
+      warnChartError('resize', err)
+    }
   })
 }
 
@@ -385,19 +420,16 @@ defineExpose({
     // 🔑 首次 setOption：同步执行，触发入场动画（首次无旧实例残留，不需要 replaceMerge）
     //   后续 setOption：启用 lazyUpdate + replaceMerge，
     //   让 ECharts 在下一帧批量处理，并且数组类组件整体替换，避免旧配置残留。
-    if (!firstOptionApplied) {
-      firstOptionApplied = true
-      inst.setOption(option)
-    } else {
-      inst.setOption(option, {
-        lazyUpdate: true,
-        replaceMerge: REPLACE_MERGE_KEYS,
-      })
-    }
+    setOptionSafe(inst, option, firstOptionApplied)
+    if (!firstOptionApplied) firstOptionApplied = true
     // 容器尺寸为 0 时强制 resize：处理初始化时容器未布局完的情况
     const dom = chartRef.value
     if (dom && (dom.offsetWidth === 0 || dom.offsetHeight === 0)) {
-      inst.resize()
+      try {
+        inst.resize()
+      } catch (err) {
+        warnChartError('resize', err)
+      }
     }
   },
   resize: handleResize,

@@ -286,6 +286,8 @@ async function loadList() {
     })
     list.value = res.data.list
     total.value = res.data.total
+  } catch {
+    // 列表加载失败：拦截器已 toast，保持空列表即可，避免挂载期 rejection 接管整页
   } finally {
     loading.value = false
   }
@@ -409,6 +411,11 @@ async function previewDatasetById(id: number) {
   try {
     const res = await executeDataset(id, { limit: 100 })
     previewData.value = res.data || { columns: [], rows: [], rowCount: 0 }
+  } catch {
+    // 执行失败（如数据集 SQL 不合法）：拦截器已 toast 后端错误，
+    // 这里必须关闭空预览并吞掉异常，否则 rejection 会逃逸给
+    // ErrorBoundary 把整页替换成「渲染错误」
+    previewVisible.value = false
   } finally {
     previewLoading.value = false
   }
@@ -427,6 +434,11 @@ async function previewSqlAdHoc(params: { datasourceId: number; sql: string }) {
     const res = await previewSql({ ...params, limit: 100 })
     previewData.value = res.data || { columns: [], rows: [], rowCount: 0 }
     ElMessage.success(t('datasetPage.list.sqlValidated'))
+  } catch {
+    // SQL 校验失败（如表不存在）：拦截器已 toast 后端错误（如
+    // Table 'xxx' doesn't exist），关闭空预览并吞掉异常，避免
+    // rejection 逃逸触发 ErrorBoundary 整页崩溃（BUG-7）
+    previewVisible.value = false
   } finally {
     previewLoading.value = false
   }

@@ -133,7 +133,7 @@ function enterScreen() {
 
 async function loadDashboardOptions() {
   try {
-    const res = await getDashboardList({ page: 1, pageSize: 200 })
+    const res = await getDashboardList({ page: 1, pageSize: 100 })
     dashboardOptions.value = (res.data.list ?? []).map((item) => ({
       id: item.id,
       name: item.name,
