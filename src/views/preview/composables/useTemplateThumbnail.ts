@@ -9,7 +9,9 @@ import { resizeDataUrl } from '../utils/preview-utils'
 export async function generateTemplateThumbnail(templateId: number) {
   try {
     await new Promise((r) => setTimeout(r, 3000))
-    const canvasEl = document.querySelector('.dashboard-canvas') as HTMLElement | null
+    const canvasEl = document.querySelector(
+      '.dashboard-grid-canvas, .dashboard-canvas',
+    ) as HTMLElement | null
     if (!canvasEl) return
     const dataUrl = await toJpeg(canvasEl, { quality: 0.7, backgroundColor: '#ffffff' })
     const thumbnail = await resizeDataUrl(dataUrl, 320)

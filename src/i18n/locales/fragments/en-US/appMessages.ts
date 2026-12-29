@@ -23,6 +23,8 @@ export default {
       saveSuccess: 'Saved successfully',
       templateSaveSuccess: 'Template saved successfully',
       copySuffix: '{name} (Copy)',
+      styleCopied: 'Style copied. Select a target component and press Ctrl+Shift+V to apply',
+      styleApplied: 'Style applied to {count} component(s)',
       defaultName: 'Dashboard',
     },
     recent: {

@@ -133,6 +133,46 @@ describe('resolveChartClickIntent', () => {
     expect(resolveChartClickIntent({ field: 'region', value: null })).toEqual({ type: 'none' })
   })
 
+  it('配置「打开链接」且 URL 非空时返回 url，优先于下钻', () => {
+    expect(
+      resolveChartClickIntent({
+        clickAction: 'url',
+        clickUrl: 'https://example.com/detail?id={value}',
+        field: 'region',
+        value: '华东',
+        drillFields: ['city'],
+      }),
+    ).toEqual({ type: 'url', field: 'region', value: '华东' })
+  })
+
+  it('「打开链接」缺少 URL 时返回 none', () => {
+    expect(
+      resolveChartClickIntent({ clickAction: 'url', clickUrl: '  ', field: 'region', value: '华东' }),
+    ).toEqual({ type: 'none' })
+  })
+
+  it('配置「打开看板」且目标 ID 合法时返回 dashboard', () => {
+    expect(
+      resolveChartClickIntent({
+        clickAction: 'dashboard',
+        targetDashboardId: 12,
+        field: 'region',
+        value: '华东',
+      }),
+    ).toEqual({ type: 'dashboard', field: 'region', value: '华东' })
+  })
+
+  it('「打开看板」目标 ID 非法时返回 none', () => {
+    expect(
+      resolveChartClickIntent({
+        clickAction: 'dashboard',
+        targetDashboardId: 0,
+        field: 'region',
+        value: '华东',
+      }),
+    ).toEqual({ type: 'none' })
+  })
+
   it('数字 0 视为有效点击值', () => {
     expect(resolveChartClickIntent({ field: 'month', value: 0 })).toEqual({
       type: 'link',

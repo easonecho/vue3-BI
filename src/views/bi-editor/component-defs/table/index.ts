@@ -1,5 +1,6 @@
 import { defineAsyncComponent } from 'vue'
 import type { ComponentDefinition } from '../types'
+import { dataRefreshSchema } from '../schema/data-refresh'
 
 import i18n from '@/i18n'
 
@@ -444,6 +445,7 @@ export const tableDefinition: ComponentDefinition = {
         },
       ],
     },
+    ...dataRefreshSchema,
   ],
   extraDefaults: {
     columns: [

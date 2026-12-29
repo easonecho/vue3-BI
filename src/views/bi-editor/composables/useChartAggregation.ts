@@ -12,6 +12,7 @@ import { deriveDefaultPropsCached } from '../component-defs/types'
 import type { ComponentInstance } from '../types'
 import type { DatasetQueryParams } from '@/api/dataset'
 import { buildAggregateFilters, buildAggregateRequest } from './aggregate-request'
+import { normalizeChartFilters, splitChartFilters } from './chart-filters'
 import type { LinkFieldMap } from './linkage-filter'
 
 export interface ChartAggregationOptions {
@@ -83,6 +84,12 @@ export function useChartAggregation(
     )
 
     const metrics = options.metrics()
+    // 🔑 图表级过滤器: 维度条件下发服务端 (WHERE, 保证 TopN/LIMIT 语义正确),
+    //   度量条件留在客户端作用于聚合结果行 (等价 HAVING, 由 useDatasetBinding 应用)
+    const dcFilters = (comp.dataConfig as Record<string, unknown> | undefined)?.filters
+    const { pushdown } = splitChartFilters(normalizeChartFilters(dcFilters), metrics)
+    filters.push(...pushdown)
+
     const { orderBy, limit } = resolveTopNPolicy({
       topN: mergedProps.topN,
       topNDirection: mergedProps.topNDirection,

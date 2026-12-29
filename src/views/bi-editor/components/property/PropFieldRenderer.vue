@@ -91,6 +91,13 @@
       @update:model-value="(v: any) => emit('update:modelValue', v)"
     />
 
+    <!-- 🔑 看板选择器：点击跳转选择目标看板 -->
+    <PropDashboardField
+      v-else-if="field.type === 'dashboard'"
+      :model-value="modelValue"
+      @update:model-value="(v: any) => emit('update:modelValue', v)"
+    />
+
     <!-- 未知类型 fallback -->
     <span v-else class="unsupported">{{
       t('editorUi.field.unsupported', { type: field.type })
@@ -107,6 +114,7 @@ import type { PropField } from '@/views/bi-editor/component-defs/types'
 import { isFieldVisible } from '@/views/bi-editor/component-defs/types'
 import PropTableEditor from './PropTableEditor.vue'
 import PropAssetField from './PropAssetField.vue'
+import PropDashboardField from './PropDashboardField.vue'
 
 const props = defineProps<{
   field: PropField

@@ -1,5 +1,6 @@
 import { computed, type Ref } from 'vue'
 import type { useBiEditorStore } from '@/stores/bi-editor'
+import { hiddenComponentIds } from './tab-container'
 
 type BiEditorStore = ReturnType<typeof useBiEditorStore>
 
@@ -29,11 +30,34 @@ export function useViewportCulling(options: ViewportCullingOptions) {
   const { store, readonly, localScale, viewportWidth, viewportHeight, screenToWorld } = options
 
   const visibleComponents = computed(() => {
-    // 预览/发布模式全量渲染（组件数通常少，且不应有 init/dispose 抖动）
-    if (readonly) return store.components
+    // 🔑 Tab 轮播容器: 非当前页的归属组件在渲染层隐藏 (编辑器/预览一致, 点击容器页签切换)
+    const hiddenIds = hiddenComponentIds(store.components as never)
+    // 无页签隐藏时保持原快路径 (引用恒等, 避免无谓的重渲染)
+    if (hiddenIds.size === 0) {
+      // 预览/发布模式全量渲染（组件数通常少，且不应有 init/dispose 抖动）
+      if (readonly) return store.components
+      const scale = localScale.value
+      if (scale <= 0) return store.components
+      // 视口在世界坐标系中的范围（screenToWorld 期望 viewport 内部相对坐标）
+      const tl = screenToWorld(0, 0)
+      const br = screenToWorld(viewportWidth.value, viewportHeight.value)
+      const buffer = VIEWPORT_BUFFER_PX / scale
+      const minX = Math.min(tl.x, br.x) - buffer
+      const minY = Math.min(tl.y, br.y) - buffer
+      const maxX = Math.max(tl.x, br.x) + buffer
+      const maxY = Math.max(tl.y, br.y) + buffer
+      // 🔑 不订阅 selectedIdSet：框选时组件位置不变，强制保留选中组件是冗余的，
+      //   移除后框选期间本 computed 不重算 → v-for 不重渲染 → 零组件 patch。
+      return store.components.filter(
+        (c) =>
+          c.x + c.width >= minX && c.x <= maxX &&
+          c.y + c.height >= minY && c.y <= maxY,
+      )
+    }
+    // 存在页签隐藏时统一走过滤路径
+    if (readonly) return store.components.filter((c) => !hiddenIds.has(c.id))
     const scale = localScale.value
-    if (scale <= 0) return store.components
-    // 视口在世界坐标系中的范围（screenToWorld 期望 viewport 内部相对坐标）
+    if (scale <= 0) return store.components.filter((c) => !hiddenIds.has(c.id))
     const tl = screenToWorld(0, 0)
     const br = screenToWorld(viewportWidth.value, viewportHeight.value)
     const buffer = VIEWPORT_BUFFER_PX / scale
@@ -41,11 +65,11 @@ export function useViewportCulling(options: ViewportCullingOptions) {
     const minY = Math.min(tl.y, br.y) - buffer
     const maxX = Math.max(tl.x, br.x) + buffer
     const maxY = Math.max(tl.y, br.y) + buffer
-    // 🔑 不订阅 selectedIdSet：框选时组件位置不变，强制保留选中组件是冗余的，
-    //   移除后框选期间本 computed 不重算 → v-for 不重渲染 → 零组件 patch。
-    return store.components.filter((c) =>
-      c.x + c.width >= minX && c.x <= maxX &&
-      c.y + c.height >= minY && c.y <= maxY,
+    return store.components.filter(
+      (c) =>
+        !hiddenIds.has(c.id) &&
+        c.x + c.width >= minX && c.x <= maxX &&
+        c.y + c.height >= minY && c.y <= maxY,
     )
   })
 

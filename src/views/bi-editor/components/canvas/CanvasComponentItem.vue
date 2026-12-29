@@ -4,9 +4,15 @@
     :class="{ locked: comp.locked, invisible: !comp.visible }"
     :data-comp-id="comp.id"
     :style="wrapperStyle"
+    :role="readonly ? undefined : 'option'"
+    :aria-selected="readonly ? undefined : isVisuallySelected"
+    :aria-label="readonly ? undefined : comp.name"
+    :tabindex="readonly ? undefined : 0"
     @click="onSelect"
     @mousedown.capture="onWrapperMouseDownCapture"
     @contextmenu.prevent="onComponentContextmenu"
+    @keydown.enter="onKeyboardSelect"
+    @keydown.space="onKeyboardSelect"
   >
     <div
       v-if="isVisuallySelected && !belongsToSelectedGroup"
@@ -78,6 +84,8 @@ interface Props {
   resizeHandles: ResizeHandle[]
   /** 🔑 是否属于「被选中的分组」——是则隐藏个人选中边框，改由 GroupBox 统一显示组级边框 */
   belongsToSelectedGroup: boolean
+  /** 🔑 只读模式（预览/大屏）：不暴露选中语义，也不进入 Tab 焦点链 */
+  readonly?: boolean
 }
 const props = defineProps<Props>()
 
@@ -160,7 +168,7 @@ const hasActiveDataZoom = computed(() => {
 })
 
 const emit = defineEmits<{
-  (e: 'select', event: MouseEvent, id: string): void
+  (e: 'select', event: MouseEvent | KeyboardEvent, id: string): void
   (e: 'wrapper-mousedown', event: MouseEvent, id: string): void
   (e: 'resize-start', event: MouseEvent, id: string, handlePosition: string): void
   /** 🔑 组件右键菜单：event 为原始 MouseEvent（已被 prevent，不弹系统菜单） */
@@ -171,6 +179,24 @@ const emit = defineEmits<{
 //   内联箭头函数每次渲染创建新引用 → Vue 事件绑定比较开销 + 子组件不必要的更新检查。
 //   提取为稳定函数，引用不变，零 diff 开销。
 const onSelect = (e: MouseEvent) => emit('select', e, props.comp.id)
+
+/**
+ * 🔑 键盘可达：焦点在组件卡片上时，Enter / 空格 等同于点击选中。
+ *   若焦点落在组件内部表单控件（输入框/按钮等）上则不劫持按键，
+ *   避免影响 Widget 内部自身的键盘交互。
+ */
+function onKeyboardSelect(e: KeyboardEvent) {
+  const el = e.target as HTMLElement | null
+  if (
+    el &&
+    typeof el.closest === 'function' &&
+    el.closest('input, textarea, select, button, [contenteditable="true"]')
+  ) {
+    return
+  }
+  e.preventDefault()
+  emit('select', e, props.comp.id)
+}
 
 /** 🔑 识别组件内部「有自己特定拖拽交互的微小区块」。
  *   与上一轮修复的核心区别：
@@ -254,6 +280,11 @@ const onComponentContextmenu = (e: MouseEvent) => emit('component-contextmenu', 
 </script>
 
 <style scoped lang="less">
+/* 🔑 键盘可达：画布组件卡片 Tab 聚焦时显示焦点环 */
+.component-layout-box:focus-visible {
+  outline: 2px solid var(--bi-accent, #409eff);
+  outline-offset: 2px;
+}
 .canvas-component-wrapper-inner {
   position: relative;
   width: 100%;

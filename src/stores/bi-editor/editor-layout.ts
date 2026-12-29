@@ -1,7 +1,20 @@
 import { nextTick, type Ref } from 'vue'
-import type { ComponentInstance, CanvasState, DashboardLayout, GuideLine } from '@/views/bi-editor/types'
+import type {
+  ComponentInstance,
+  CanvasState,
+  DashboardGridConfig,
+  DashboardLayout,
+  GuideLine,
+} from '@/views/bi-editor/types'
 import { resolveComponentAggregateSpec } from '@/views/bi-editor/component-defs/aggregate-spec'
 import { DEFAULT_ZOOM, DEFAULT_VIEWPORT_OFFSET } from '@/views/bi-editor/constants/canvas-constants'
+import {
+  DEFAULT_GRID_CONFIG,
+  applyGridToComponents,
+  resolveGridConfig,
+  withGridPlacement,
+} from '@/views/bi-editor/utils/grid-layout'
+import { hiddenComponentIds } from '@/views/bi-editor/composables/tab-container'
 
 export interface ApplyEditorLayoutDeps {
   canvas: Ref<CanvasState>
@@ -10,6 +23,8 @@ export interface ApplyEditorLayoutDeps {
   selectedId: Ref<string | null>
   isLoading: Ref<boolean>
   isDirty: Ref<boolean>
+  /** 栅格配置（布局 v2，随看板持久化） */
+  gridConfig: Ref<DashboardGridConfig>
   clearHistory: () => void
   resetViewport: () => void
 }
@@ -34,9 +49,13 @@ export function serializeEditorLayout(
   canvas: CanvasState,
   components: ComponentInstance[],
   guides: GuideLine[],
+  gridConfig?: Partial<DashboardGridConfig> | null,
 ): DashboardLayout {
+  const config = resolveGridConfig(gridConfig ?? DEFAULT_GRID_CONFIG)
   return {
-    version: '1.0',
+    // v2: 12 栅格流式布局
+    version: '2.0',
+    grid: config,
     canvas: {
       ...canvas,
       // 视口状态不持久化, 用默认值占位, 加载时 resetViewport 会覆盖
@@ -44,7 +63,11 @@ export function serializeEditorLayout(
       scrollX: DEFAULT_VIEWPORT_OFFSET.x,
       scrollY: DEFAULT_VIEWPORT_OFFSET.y,
     },
-    components: JSON.parse(JSON.stringify(components.map(serializeComponent))),
+    components: JSON.parse(
+      JSON.stringify(
+        components.map((comp) => withGridPlacement(serializeComponent(comp), canvas.width, config)),
+      ),
+    ),
     guides: JSON.parse(JSON.stringify(guides)),
   }
 }
@@ -55,18 +78,41 @@ export function serializeEditorLayout(
  * 🔑 迁移逻辑: 老看板的 ComponentInstance 没有 dataSource/dataConfig 字段, 统一补默认值。
  */
 export function applyEditorLayout(layout: DashboardLayout, deps: ApplyEditorLayoutDeps) {
-  const { canvas, components, guides, selectedId, isLoading, isDirty, clearHistory, resetViewport } =
-    deps
+  const {
+    canvas,
+    components,
+    guides,
+    selectedId,
+    isLoading,
+    isDirty,
+    gridConfig,
+    clearHistory,
+    resetViewport,
+  } = deps
   isLoading.value = true
+  // 布局 v2: 记录栅格配置（老看板缺省为 12 列）
+  gridConfig.value = resolveGridConfig(layout.grid)
   // 迁移组件: 给老组件补 dataSource/dataConfig 默认值(向后兼容)
-  components.value = (layout.components ?? []).map((c) => ({
+  const migrated = (layout.components ?? []).map((c) => ({
     ...c,
     dataSource: c.dataSource ?? { datasetId: null },
     dataConfig: c.dataConfig ?? {},
     style: c.style ?? {},
     visible: c.visible ?? true,
   }))
-  canvas.value = { ...canvas.value, ...layout.canvas }
+  const mergedCanvas = { ...canvas.value, ...layout.canvas }
+  // 🔑 布局 v2 迁移: 老看板只有绝对坐标, 加载时自动换算为 12 栅格并流式打包
+  //   不可见 / Tab 非当前页组件不参与占位
+  const hidden = hiddenComponentIds(migrated as never)
+  const visible = migrated.filter((c) => c.visible !== false && !hidden.has(c.id))
+  const packed = applyGridToComponents(visible, mergedCanvas.width, gridConfig.value)
+  const packedById = new Map(packed.components.map((c) => [c.id, c]))
+  components.value = migrated.map((c) => packedById.get(c.id) ?? c)
+  canvas.value = {
+    ...mergedCanvas,
+    // 内容高于设计高度时自动扩展画布, 避免流式布局底部被裁剪
+    height: Math.max(mergedCanvas.height || 0, packed.contentHeight),
+  }
   guides.value = layout.guides ?? []
   selectedId.value = null
   clearHistory()
@@ -81,7 +127,8 @@ export function applyEditorLayout(layout: DashboardLayout, deps: ApplyEditorLayo
 /** 后端未返回 layout 时使用的空布局 */
 export function emptyLayout(canvas: CanvasState): DashboardLayout {
   return {
-    version: '1.0',
+    version: '2.0',
+    grid: DEFAULT_GRID_CONFIG,
     components: [],
     canvas,
     guides: [],

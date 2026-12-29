@@ -1,5 +1,6 @@
 import { ElMessage } from 'element-plus'
 import type { useBiEditorStore } from '@/stores/bi-editor'
+import { trackAction } from '@/utils/analytics'
 import i18n from '@/i18n'
 
 type BiEditorStore = ReturnType<typeof useBiEditorStore>
@@ -25,6 +26,10 @@ export function useHeaderExport(store: BiEditorStore): HeaderExportApi {
     try {
       const ok = await store.exportCanvasAsPng()
       if (ok) {
+        trackAction('editor_export_png', {
+          dashboardId: store.currentDashboardId,
+          meta: { componentCount: store.components.length },
+        })
         ElMessage.success(t('editorUi.header.pngSuccess'))
       } else {
         ElMessage.error(t('editorUi.header.pngFailedRetry'))
@@ -43,6 +48,10 @@ export function useHeaderExport(store: BiEditorStore): HeaderExportApi {
     try {
       const ok = await store.exportCanvasAsPdf()
       if (ok) {
+        trackAction('editor_export_pdf', {
+          dashboardId: store.currentDashboardId,
+          meta: { componentCount: store.components.length },
+        })
         ElMessage.success(t('editorUi.header.pdfSuccess'))
       } else {
         ElMessage.error(t('editorUi.header.pdfFailedRetry'))

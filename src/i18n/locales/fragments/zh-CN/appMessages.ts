@@ -22,6 +22,8 @@ export default {
       saveSuccess: '保存成功',
       templateSaveSuccess: '模板保存成功',
       copySuffix: '{name} (副本)',
+      styleCopied: '样式已复制，选中目标组件后 Ctrl+Shift+V 应用',
+      styleApplied: '已应用样式到 {count} 个组件',
       defaultName: '看板',
     },
     recent: {

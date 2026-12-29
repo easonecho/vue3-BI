@@ -2,6 +2,7 @@ import type { PropField } from '../props'
 import { chartAnnotationSchema } from './annotation'
 import { chartAnimationSchema } from './animation'
 import { chartConditionalFormatSchema } from './conditional-format'
+import { dataRefreshSchema } from '../data-refresh'
 import { chartGridSchema } from './grid'
 import { chartLegendSchema } from './legend'
 import { chartTitleSchema } from './title'
@@ -23,6 +24,7 @@ export const chartCommonSchema: PropField[] = [
   ...chartGridSchema,
   ...chartAnnotationSchema,
   ...chartConditionalFormatSchema,
+  ...dataRefreshSchema,
   {
     key: 'clickAction',
     get label() {
@@ -43,12 +45,109 @@ export const chartCommonSchema: PropField[] = [
         },
         value: 'detail',
       },
+      {
+        get label() {
+          return t('editorMaterial.ui.openUrl')
+        },
+        value: 'url',
+      },
+      {
+        get label() {
+          return t('editorMaterial.ui.openDashboard')
+        },
+        value: 'dashboard',
+      },
     ],
     get group() {
       return t('editorMaterial.ui.interaction')
     },
     get tip() {
-      return t('editorMaterial.ui.openDetailsQueriesRawRowsByTheClickedItemDimension')
+      return t('editorMaterial.ui.clickActionTip')
+    },
+  },
+  {
+    key: 'clickUrl',
+    get label() {
+      return t('editorMaterial.ui.clickUrl')
+    },
+    type: 'input',
+    default: '',
+    placeholder: 'https://example.com/detail?id={value}',
+    visibleWhen: { field: 'clickAction', equals: 'url' },
+    get group() {
+      return t('editorMaterial.ui.interaction')
+    },
+    get tip() {
+      return t('editorMaterial.ui.clickUrlTip')
+    },
+  },
+  {
+    key: 'targetDashboardId',
+    get label() {
+      return t('editorMaterial.ui.targetDashboard')
+    },
+    type: 'dashboard',
+    default: null,
+    visibleWhen: { field: 'clickAction', equals: 'dashboard' },
+    get group() {
+      return t('editorMaterial.ui.interaction')
+    },
+    get tip() {
+      return t('editorMaterial.ui.targetDashboardTip')
+    },
+  },
+  {
+    key: 'clickOpenMode',
+    get label() {
+      return t('editorMaterial.ui.clickOpenMode')
+    },
+    type: 'select',
+    default: '_blank',
+    visibleWhen: { field: 'clickAction', in: ['url', 'dashboard'] },
+    options: [
+      {
+        get label() {
+          return t('editorMaterial.ui.openModeBlank')
+        },
+        value: '_blank',
+      },
+      {
+        get label() {
+          return t('editorMaterial.ui.openModeSelf')
+        },
+        value: '_self',
+      },
+    ],
+    get group() {
+      return t('editorMaterial.ui.interaction')
+    },
+  },
+  {
+    key: 'linkTrigger',
+    get label() {
+      return t('editorMaterial.ui.linkTrigger')
+    },
+    type: 'select',
+    default: 'click',
+    options: [
+      {
+        get label() {
+          return t('editorMaterial.ui.linkTriggerClick')
+        },
+        value: 'click',
+      },
+      {
+        get label() {
+          return t('editorMaterial.ui.linkTriggerDblclick')
+        },
+        value: 'dblclick',
+      },
+    ],
+    get group() {
+      return t('editorMaterial.ui.interaction')
+    },
+    get tip() {
+      return t('editorMaterial.ui.linkTriggerTip')
     },
   },
 ]

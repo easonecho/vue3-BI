@@ -100,13 +100,19 @@ export function buildDetailFilters(ctx: DetailFilterContext): RowCondition[] {
 /** 图表点击意图（ECharts 点击回调分流结果） */
 export type ChartClickIntent =
   | { type: 'detail'; field: string; value: string }
+  | { type: 'url'; field: string; value: string }
+  | { type: 'dashboard'; field: string; value: string }
   | { type: 'drill'; field: string; value: string }
   | { type: 'link'; field: string; value: string }
   | { type: 'none' }
 
 export interface ChartClickIntentInput {
-  /** 组件配置的点击行为: auto=联动/下钻, detail=打开明细 */
+  /** 组件配置的点击行为: auto=联动/下钻, detail=打开明细, url=打开链接, dashboard=打开看板 */
   clickAction?: string
+  /** url 行为的目标链接（为空时回退为不跳转） */
+  clickUrl?: string
+  /** dashboard 行为的目标看板 ID（非法时回退为不跳转） */
+  targetDashboardId?: number | string | null
   /** 当前生效维度字段 */
   field?: string
   /** ECharts 点击项名称 (维度值) */
@@ -121,6 +127,7 @@ export interface ChartClickIntentInput {
  * 解析图表点击意图：
  *   - 无维度字段 / 空值 → none
  *   - 配置「打开明细」→ detail（优先于下钻/联动）
+ *   - 配置「打开链接 / 打开看板」且目标配置有效 → url / dashboard
  *   - 配置了下钻字段且未到最后一层 → drill；已到最后一层 → none
  *   - 其余 → link
  */
@@ -131,6 +138,17 @@ export function resolveChartClickIntent(input: ChartClickIntentInput): ChartClic
 
   if (input.clickAction === 'detail') {
     return { type: 'detail', field, value: String(value) }
+  }
+
+  if (input.clickAction === 'url') {
+    if (!String(input.clickUrl ?? '').trim()) return { type: 'none' }
+    return { type: 'url', field, value: String(value) }
+  }
+
+  if (input.clickAction === 'dashboard') {
+    const id = Number(input.targetDashboardId)
+    if (!Number.isFinite(id) || id <= 0) return { type: 'none' }
+    return { type: 'dashboard', field, value: String(value) }
   }
 
   const drillFields = input.drillFields ?? []

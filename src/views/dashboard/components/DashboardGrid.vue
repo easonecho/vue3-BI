@@ -5,6 +5,9 @@
         :item="item"
         :index="idx"
         :favorited="isFavorited(item)"
+        :approval-required="approvalRequired"
+        :can-approve="canApprove"
+        :current-user-id="currentUserId"
         @preview="emit('preview', $event)"
         @edit="emit('edit', $event)"
         @toggle-favorite="emit('toggle-favorite', $event)"
@@ -30,6 +33,12 @@ import DashboardCard from './DashboardCard.vue'
 defineProps<{
   items: Dashboard[]
   loading: boolean
+  /** 是否启用发布审批门禁 */
+  approvalRequired?: boolean
+  /** 当前用户能否审批（可直接发布） */
+  canApprove?: boolean
+  /** 当前登录用户 ID */
+  currentUserId?: number
 }>()
 
 const emit = defineEmits<{

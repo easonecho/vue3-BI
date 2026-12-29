@@ -1,9 +1,11 @@
 <template>
-  <BaseChart ref="baseChartRef" :comp="comp" />
+  <!-- 🔑 BUG-9 根治：echarts-gl 注册完成后再挂载 BaseChart，
+       保证 ECharts 实例创建时 3D 组件已注册，避免首次 setOption 失败告警 -->
+  <BaseChart v-if="glReady" ref="baseChartRef" :comp="comp" />
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
+import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
 import type { ECOption } from '../_shared/echarts-config'
 import { ensureEchartsGl } from '../_shared/echarts-config'
 import BaseChart from '../_shared/BaseChart.vue'
@@ -21,6 +23,8 @@ const props = defineProps<{ comp: ComponentInstance }>()
 const dataSourceRef = computed(() => props.comp.dataSource)
 const { rows } = useDatasetBinding(dataSourceRef)
 const baseChartRef = ref<InstanceType<typeof BaseChart> | null>(null)
+/** 🔑 echarts-gl 是否已注册完成；未完成时不挂载 BaseChart */
+const glReady = ref(false)
 let initTimer: number | undefined
 let debounceTimer: number | null = null
 let pendingBuilder: (() => ECOption) | null = null
@@ -227,6 +231,7 @@ function getChartSpecificOption(): { specificOption: any; mergedProps: Record<st
 }
 
 function applyChartOption() {
+  if (!glReady.value) return
   debouncedSetOption(() => {
     const baseOption = getBaseOption()
     const { specificOption, mergedProps } = getChartSpecificOption()
@@ -240,9 +245,23 @@ function applyChartOption() {
 }
 
 onMounted(async () => {
-  // 先懒注册 echarts-gl（WebGL 扩展），再渲染首个 option
-  await ensureEchartsGl()
-  initTimer = window.setTimeout(applyChartOption, 50)
+  // 🔑 BUG-9：先等待 echarts-gl 完成注册，再在下一帧挂载 BaseChart。
+  //   双 rAF 保证 WebGL 组件注册与浏览器布局都已就绪，首帧 setOption 不再触发
+  //   echarts-gl 的 grid3D/bar3D 未注册告警。
+  try {
+    await ensureEchartsGl()
+  } catch (err) {
+    console.warn('[bar3d] echarts-gl 注册失败，3D 图表暂不可用', err)
+    return
+  }
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
+      glReady.value = true
+      void nextTick(() => {
+        initTimer = window.setTimeout(applyChartOption, 0)
+      })
+    })
+  })
 })
 
 watch([() => JSON.stringify(props.comp.props), () => props.comp.dataConfig, rows], () => {

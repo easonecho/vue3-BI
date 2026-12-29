@@ -71,6 +71,36 @@
           </div>
         </div>
       </el-collapse-item>
+
+      <!-- 批量替换数据集：同名字段自动映射 -->
+      <el-collapse-item v-if="dataBindingCount > 0" name="dataset">
+        <template #title
+          ><span class="collapse-title">{{ t('editorUi.props.batchDataset') }}</span></template
+        >
+        <div class="form-item">
+          <el-select
+            v-model="batchDatasetId"
+            :placeholder="t('editorUi.data.datasetPlaceholder')"
+            filterable
+            clearable
+            :loading="datasetListLoading"
+            @visible-change="loadDatasetList"
+          >
+            <el-option v-for="item in datasetList" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>
+        </div>
+        <div class="mixed-hint">{{ t('editorUi.props.batchDatasetTip') }}</div>
+        <div class="form-item">
+          <el-button
+            type="primary"
+            size="small"
+            :disabled="!batchDatasetId"
+            :loading="batchDatasetApplying"
+            @click="applyBatchDataset"
+            >{{ t('editorUi.props.batchDatasetApply', { count: dataBindingCount }) }}</el-button
+          >
+        </div>
+      </el-collapse-item>
     </el-collapse>
     <div class="multi-tip">{{ t('editorUi.props.multiTip') }}</div>
   </div>
@@ -79,8 +109,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { ElMessage } from 'element-plus'
 import type { ComponentInstance } from '@/views/bi-editor/types'
 import { useBiEditorStore } from '@/stores/bi-editor'
+import { getDatasetList, getDatasetDetail, type DatasetField } from '@/api/dataset'
+import type { Dataset } from '@/api/types'
+import { remapDataConfig } from '@/views/bi-editor/composables/dataset-remap'
 import AlignActions from './AlignActions.vue'
 import GroupActions from './GroupActions.vue'
 
@@ -155,6 +189,61 @@ function batchSetStyle(field: 'backgroundColor' | 'borderRadius', value: any) {
     store.updateComponent(id, {
       style: { ...comp.style, [field]: value },
     })
+  }
+}
+
+// ====== 批量替换数据集 ======
+
+const batchDatasetId = ref<number | null>(null)
+const datasetListLoading = ref(false)
+const batchDatasetApplying = ref(false)
+const datasetList = ref<Dataset[]>([])
+
+/** 支持数据绑定的多选组件数量 */
+const dataBindingCount = computed(
+  () => multiComponents.value.filter((c) => c.dataSource?.datasetId).length,
+)
+
+async function loadDatasetList(visible: boolean) {
+  if (!visible || datasetList.value.length > 0) return
+  datasetListLoading.value = true
+  try {
+    const res = await getDatasetList({ page: 1, pageSize: 100 })
+    datasetList.value = res.data.list ?? []
+  } catch {
+    // 拦截器已 toast
+  } finally {
+    datasetListLoading.value = false
+  }
+}
+
+/** 批量应用数据集：同名映射字段与过滤器保留, 其余丢弃 */
+async function applyBatchDataset() {
+  const datasetId = batchDatasetId.value
+  if (!datasetId) return
+  batchDatasetApplying.value = true
+  try {
+    const detail = await getDatasetDetail(datasetId)
+    const rawFields = detail.data?.fields
+    const fieldDefs: DatasetField[] = Array.isArray(rawFields) ? (rawFields as DatasetField[]) : []
+    const names = new Set<string>()
+    for (const f of fieldDefs) {
+      if (f.name) names.add(f.name)
+      if (f.alias) names.add(f.alias)
+    }
+    const newFields = [...names]
+    for (const comp of multiComponents.value) {
+      if (!comp.dataSource?.datasetId) continue
+      store.updateComponent(comp.id, {
+        dataSource: { datasetId },
+        dataConfig: remapDataConfig((comp.dataConfig ?? {}) as Record<string, unknown>, newFields),
+      })
+    }
+    ElMessage.success(t('editorUi.props.batchDatasetDone', { count: dataBindingCount.value }))
+  } catch {
+    // 拦截器已 toast
+  } finally {
+    batchDatasetApplying.value = false
   }
 }
 </script>

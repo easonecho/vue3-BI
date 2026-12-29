@@ -30,6 +30,29 @@ export interface ComponentAggregateSpec {
 /** 组件分类 */
 export type ComponentCategory = 'basic' | 'chart' | 'data' | 'info'
 
+/**
+ * 🔑 12 栅格流式布局定位（布局 v2）
+ *   - col: 起始列（0 起）
+ *   - span: 跨列数
+ *   - y: 期望纵向位置（px，流式打包时作为排序与初始位置）
+ *   老看板没有该字段时，加载阶段按 x/width/y 自动迁移。
+ */
+export interface ComponentGridPlacement {
+  col: number
+  span: number
+  y: number
+}
+
+/** 看板栅格配置 */
+export interface DashboardGridConfig {
+  /** 栅格列数（默认 12） */
+  columns: number
+  /** 列间距（px） */
+  gap: number
+  /** 画布内边距（px） */
+  padding: number
+}
+
 /** 画布中的组件实例 */
 export interface ComponentInstance {
   /** 唯一 ID */
@@ -48,6 +71,8 @@ export interface ComponentInstance {
   height: number
   /** 层级 (z-index) */
   zIndex: number
+  /** 🔑 栅格定位（布局 v2）；缺失时按 x/y/width 迁移生成 */
+  grid?: ComponentGridPlacement
   /** 是否可见 */
   visible: boolean
   /** 是否锁定 */
@@ -145,8 +170,10 @@ export interface HistorySnapshot {
 
 /** 看板持久化结构(存入 Dashboard.layout) */
 export interface DashboardLayout {
-  /** 结构版本号,便于未来 schema 迁移 */
+  /** 结构版本号,便于未来 schema 迁移 (v2 = 12 栅格流式布局) */
   version: string
+  /** 🔑 栅格配置；缺失时按默认 12 列迁移 */
+  grid?: DashboardGridConfig
   /** 画布状态 */
   canvas: CanvasState
   /** 组件实例列表 */

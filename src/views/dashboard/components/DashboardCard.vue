@@ -87,10 +87,8 @@
                 <el-dropdown-item command="versions">
                   <el-icon><Tickets /></el-icon>&nbsp;{{ t('dashboard.versionManage') }}
                 </el-dropdown-item>
-                <el-dropdown-item command="toggleStatus" divided>
-                  <el-icon><Promotion /></el-icon>&nbsp;{{
-                    item.status === 1 ? t('dashboard.toggleStatus') : t('dashboard.togglePublish')
-                  }}
+                <el-dropdown-item command="toggleStatus" :disabled="publishDisabled" divided>
+                  <el-icon><Promotion /></el-icon>&nbsp;{{ publishLabel }}
                 </el-dropdown-item>
                 <el-dropdown-item command="togglePublic">
                   <el-icon><Share /></el-icon>&nbsp;{{
@@ -117,6 +115,9 @@
         <el-tag size="small" :type="item.status === 1 ? 'success' : 'warning'">{{
           item.status === 1 ? t('dashboard.published') : t('dashboard.draft')
         }}</el-tag>
+        <el-tag v-if="approvalTag" size="small" :type="approvalTag.type" effect="plain">
+          {{ approvalTag.label }}
+        </el-tag>
         <el-tag v-if="item._count?.charts" size="small" type="primary" effect="plain">
           <el-icon><PieChart /></el-icon>&nbsp;{{ item._count.charts }}
         </el-tag>
@@ -145,18 +146,60 @@ import {
   Connection,
   Lock,
 } from '@element-plus/icons-vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Dashboard } from '@/api/types'
 
-defineProps<{
+const props = defineProps<{
   item: Dashboard
   /** 列表序号，用于卡片入场动画延迟 */
   index: number
   /** 当前用户是否已收藏 */
   favorited: boolean
+  /** 是否启用发布审批门禁 */
+  approvalRequired?: boolean
+  /** 当前用户能否审批（可直接发布） */
+  canApprove?: boolean
+  /** 当前登录用户 ID（用于判断待审批单是否本人提交） */
+  currentUserId?: number
 }>()
 
 const { t } = useI18n()
+
+/** 最新一条审批单 */
+const latestApproval = computed(() => props.item.approvals?.[0] ?? null)
+
+/** 状态标签: 仅展示待审批/已驳回, 已通过与已撤回不额外占位 */
+const approvalTag = computed(() => {
+  const latest = latestApproval.value
+  if (!latest) return null
+  if (latest.status === 0) return { type: 'warning' as const, label: t('approval.pendingTag') }
+  if (latest.status === 2) return { type: 'danger' as const, label: t('approval.rejectedTag') }
+  return null
+})
+
+/** 发布菜单项文案: 审批门禁下普通用户走「提交审批 / 撤回审批」 */
+const publishLabel = computed(() => {
+  if (props.item.status === 1) return t('dashboard.toggleStatus')
+  const latest = latestApproval.value
+  if (props.approvalRequired && !props.canApprove && latest?.status === 0) {
+    return latest.submitterId === props.currentUserId
+      ? t('approval.withdraw')
+      : t('approval.pendingTag')
+  }
+  if (props.approvalRequired && !props.canApprove) return t('approval.submit')
+  return t('dashboard.togglePublish')
+})
+
+/** 他人提交的待审批单不可操作 */
+const publishDisabled = computed(
+  () =>
+    props.item.status !== 1 &&
+    !!props.approvalRequired &&
+    !props.canApprove &&
+    latestApproval.value?.status === 0 &&
+    latestApproval.value.submitterId !== props.currentUserId,
+)
 
 const emit = defineEmits<{
   preview: [id: number]

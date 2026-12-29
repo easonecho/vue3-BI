@@ -17,6 +17,7 @@ import type { useBiEditorStore } from '@/stores/bi-editor'
 import type { GuideLine } from '@/views/bi-editor/types'
 import ContextMenu from '@/views/bi-editor/components/canvas/ContextMenu.vue'
 import type { ContextMenuGroups } from '@/views/bi-editor/components/canvas/ContextMenu.vue'
+import { ElMessage } from 'element-plus'
 import i18n from '@/i18n'
 
 type BiEditorStore = ReturnType<typeof useBiEditorStore>
@@ -92,6 +93,26 @@ export function useCanvasContextMenu(options: CanvasContextMenuOptions) {
           shortcut: 'Ctrl+D',
           disabled: !store.selectedId,
           action: () => store.duplicateComponent(store.selectedId!),
+        },
+        { divider: true },
+        {
+          label: t('editorUi.canvas.copyStyle'),
+          icon: CopyDocument,
+          shortcut: 'Ctrl+Shift+C',
+          disabled: !store.selectedId,
+          action: () => {
+            if (store.copyStyle()) ElMessage.success(t('appMessages.editor.styleCopied'))
+          },
+        },
+        {
+          label: t('editorUi.canvas.applyStyle'),
+          icon: Document,
+          shortcut: 'Ctrl+Shift+V',
+          disabled: !store.hasStyleClipboard() || !(store.selectedId || store.selectedIds.length),
+          action: () => {
+            const applied = store.applyStyle()
+            if (applied > 0) ElMessage.success(t('appMessages.editor.styleApplied', { count: applied }))
+          },
         },
         {
           label: t('editorUi.canvas.delete'),

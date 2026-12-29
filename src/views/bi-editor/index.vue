@@ -22,6 +22,7 @@ import { useBiEditorStore } from '@/stores/bi-editor'
 import { recordRecentDashboard } from '@/utils/recent-dashboards'
 import { formatDateTime } from '@/utils/locale-format'
 import { useKeyboardShortcuts } from './composables/useCanvas'
+import { useAutoSave } from './composables/useAutoSave'
 import type { ComponentMeta } from './types'
 
 const route = useRoute()
@@ -29,6 +30,8 @@ const store = useBiEditorStore()
 const { t } = useI18n()
 
 useKeyboardShortcuts()
+// 🔑 服务端自动保存：已有看板的改动静默定时回写（失败静默、下个周期重试）
+useAutoSave()
 
 function handleAddComponent(meta: ComponentMeta) {
   const centerX = store.canvas.width / 2 - meta.defaultWidth / 2

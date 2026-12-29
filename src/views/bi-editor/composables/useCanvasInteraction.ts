@@ -1,4 +1,8 @@
 import { useBiEditorStore } from '@/stores/bi-editor'
+import {
+  placementToRect,
+  rectToGridPlacement,
+} from '@/views/bi-editor/utils/grid-layout'
 
 /**
  * ResizeHandle: 8 个方向的拉伸手柄（四角 + 四边）。
@@ -260,6 +264,13 @@ export function useCanvasInteraction(deps: UseCanvasInteractionDeps) {
       clearSnapLines()
     }
 
+    // 🔑 12 栅格：横向实时吸附到列边界，落点更接近最终流式布局
+    nx = placementToRect(
+      rectToGridPlacement(nx, s.width, ny, store.canvas.width),
+      s.height,
+      store.canvas.width,
+    ).x
+
     // 🔑 性能优化：只更新 CSS transform 预览，不写 comp.x/y。
     //   主体和组员都通过 CSS transform 移动，零响应式触发、零模板 re-render。
     //   mouseup 时才一次性写 comp.x/y + pushHistory。
@@ -362,12 +373,36 @@ export function useCanvasInteraction(deps: UseCanvasInteractionDeps) {
         newHeight = Math.max(10, startComp.height - deltaY)
         newY = startComp.y + (startComp.height - newHeight)
       }
+      // 🔑 Shift + 角柄（同时含水平与垂直方向）→ 等比缩放：
+      //   以水平尺寸为驱动轴推导高度，并按锚点（对角方向）修正起点坐标
+      const isCorner = handlePosition.includes('n') || handlePosition.includes('s')
+      const keepRatio = ev.shiftKey && isCorner && handlePosition.length === 2
+      if (keepRatio) {
+        const ratio = startComp.width / Math.max(1, startComp.height)
+        newWidth = Math.max(10, newWidth)
+        newHeight = Math.max(10, newWidth / ratio)
+        if (handlePosition.includes('n')) newY = startComp.y + (startComp.height - newHeight)
+        if (handlePosition.includes('w')) newX = startComp.x + (startComp.width - newWidth)
+      }
       if (store.canvas.snapToGrid) {
         const gs = store.canvas.gridSize
         newX = Math.round(newX / gs) * gs
         newY = Math.round(newY / gs) * gs
-        newWidth = Math.round(newWidth / gs) * gs
-        newHeight = Math.round(newHeight / gs) * gs
+        // 等比缩放时尺寸不吸附, 避免破坏宽高比
+        if (!keepRatio) {
+          newWidth = Math.round(newWidth / gs) * gs
+          newHeight = Math.round(newHeight / gs) * gs
+        }
+      }
+      // 🔑 12 栅格：水平方向缩放吸附到整列，保证预览流式布局与编辑器一致
+      if (!keepRatio && (handlePosition.includes('e') || handlePosition.includes('w'))) {
+        const snapped = placementToRect(
+          rectToGridPlacement(newX, newWidth, newY, store.canvas.width),
+          newHeight,
+          store.canvas.width,
+        )
+        newX = snapped.x
+        newWidth = snapped.width
       }
       pending = { x: newX, y: newY, width: newWidth, height: newHeight }
       if (rafId === null) {

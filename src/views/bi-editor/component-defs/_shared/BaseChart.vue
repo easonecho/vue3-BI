@@ -1,6 +1,33 @@
 <template>
   <div class="base-chart-wrap">
     <div ref="chartRef" class="base-chart" :style="{ width: '100%', height: '100%' }" />
+    <!-- 🔑 数据状态覆盖层：加载中 / 加载失败 / 空数据（状态由 useDatasetBinding 注册表提供） -->
+    <div
+      v-if="statusLoading"
+      class="chart-status chart-status--loading"
+      @mousedown.stop
+      @click.stop
+    >
+      <el-icon class="chart-status__icon is-loading"><Loading /></el-icon>
+    </div>
+    <div
+      v-else-if="statusError"
+      class="chart-status chart-status--error"
+      @mousedown.stop
+      @click.stop
+    >
+      <el-icon class="chart-status__icon"><WarningFilled /></el-icon>
+      <span>{{ t('editorUi.dataset.loadFailed') }}</span>
+    </div>
+    <div
+      v-else-if="statusEmpty"
+      class="chart-status chart-status--empty"
+      @mousedown.stop
+      @click.stop
+    >
+      <el-icon class="chart-status__icon"><DataLine /></el-icon>
+      <span>{{ t('editorUi.data.noData') }}</span>
+    </div>
     <div v-if="detailAvailable || chipText" class="chart-actions" @mousedown.stop @click.stop>
       <button
         v-if="detailAvailable"
@@ -31,15 +58,25 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, shallowRef, computed, watch, type ShallowRef } from 'vue'
+import { useRouter } from 'vue-router'
 import { init, type ECharts, type ECOption } from './echarts-config'
+import { applyLinkHighlight } from './link-highlight'
 import { useLinkageStore } from '@/stores/linkage'
 import {
   buildDetailFilters,
   resolveChartClickIntent,
 } from '@/views/bi-editor/composables/drill-through'
+import { resolveClickNavigation } from '@/views/bi-editor/composables/click-navigation'
+import {
+  chartFilterToRowCondition,
+  normalizeChartFilters,
+} from '@/views/bi-editor/composables/chart-filters'
 import { resolveLinkField, type LinkFieldMap } from '@/views/bi-editor/composables/linkage-filter'
+import { datasetStatusMap } from '@/views/bi-editor/composables/useDatasetBinding'
 import ChartDetailDrawer from './ChartDetailDrawer.vue'
 import type { ComponentInstance } from '@/views/bi-editor/types'
+import type { RowCondition } from '@/api/dataset'
+import { Loading, WarningFilled, DataLine } from '@element-plus/icons-vue'
 
 import { useI18n } from 'vue-i18n'
 
@@ -48,6 +85,7 @@ const { t } = useI18n()
 const props = defineProps<{ comp: ComponentInstance }>()
 
 const linkageStore = useLinkageStore()
+const router = useRouter()
 
 const chartRef = ref<HTMLDivElement | null>(null)
 const chartInstance: ShallowRef<ECharts | null> = shallowRef(null)
@@ -80,11 +118,32 @@ const drillFields = computed<string[]>(() => {
     : []
 })
 
-/** 点击行为: auto=联动/下钻, detail=打开明细 */
+/** 点击行为: auto=联动/下钻, detail=打开明细, url=打开链接, dashboard=打开看板 */
 const clickAction = computed(() => {
   const value = props.comp.props?.clickAction
   return typeof value === 'string' ? value : 'auto'
 })
+
+/** 跳转配置（url / dashboard 行为使用） */
+const clickUrl = computed(() => String(props.comp.props?.clickUrl ?? ''))
+const clickOpenMode = computed(() => String(props.comp.props?.clickOpenMode ?? '_blank'))
+const targetDashboardId = computed(() => {
+  const value = Number(props.comp.props?.targetDashboardId)
+  return Number.isFinite(value) && value > 0 ? value : null
+})
+
+/** 联动/下钻触发方式: click=单击, dblclick=双击 */
+const linkTrigger = computed(() => {
+  const value = props.comp.props?.linkTrigger
+  return value === 'dblclick' ? 'dblclick' : 'click'
+})
+
+/** 🔑 图表级过滤条件 (dataConfig.filters): 明细查询同样需要应用 */
+const chartFilterConditions = computed<RowCondition[]>(() =>
+  normalizeChartFilters(dataConfig.value.filters)
+    .map(chartFilterToRowCondition)
+    .filter((item): item is RowCondition => item !== null),
+)
 
 /** 联动字段映射: 源图表字段名 → 当前图表字段名（跨数据集联动） */
 const linkFieldMap = computed<LinkFieldMap | undefined>(() => {
@@ -126,6 +185,35 @@ const appliedLinkFilter = computed(() => {
 
 const isDrilling = computed(() => drillStack.value.length > 0)
 
+/**
+ * 🔑 联动高亮目标值：
+ *   - 源图表：使用自己点击产生的联动值（命中项保持、其余降低透明度）
+ *   - 目标图表：使用其他图表联动到本图表字段的值
+ *   取消联动后变为 null，用原始 option 重绘即可恢复。
+ */
+const highlightValue = computed(() => {
+  const own = linkageStore.linkFilters.find((f) => f.sourceId === compId.value)
+  if (own) return own.value
+  return appliedLinkFilter.value?.value ?? null
+})
+
+// ========== 🔑 数据状态覆盖层 (加载中 / 加载失败 / 空数据) ==========
+/** 绑定了数据集的组件才展示取数状态; 未绑定时使用静态兜底数据, 不显示覆盖层 */
+const statusLoading = computed(() => detailAvailable.value && !!datasetStatusMap[compId.value]?.loading)
+const statusError = computed(
+  () =>
+    detailAvailable.value &&
+    !statusLoading.value &&
+    !!datasetStatusMap[compId.value]?.error,
+)
+const statusEmpty = computed(
+  () =>
+    detailAvailable.value &&
+    !statusLoading.value &&
+    !statusError.value &&
+    (datasetStatusMap[compId.value]?.rowCount ?? 0) === 0,
+)
+
 const chipText = computed(() => {
   if (isDrilling.value) {
     return `${t('editorMaterial.ui.drillPrefix')}: ${drillStack.value.map((item) => item.value).join(' / ')}`
@@ -161,8 +249,10 @@ const clickedDetail = ref<{ field: string; value: string } | null>(null)
  * 注意与图表自身查询不同：这里不能排除当前组件作为源的联动，
  * 否则点击柱子产生的筛选不会体现在明细中。
  */
-const detailFilters = computed(() =>
-  buildDetailFilters({
+const detailFilters = computed(() => [
+  // 🔑 图表级过滤条件与看板查询口径保持一致
+  ...chartFilterConditions.value,
+  ...buildDetailFilters({
     globalFilters: linkageStore.filterValues,
     linkFilters: linkageStore.linkFilters,
     drillFilters: linkageStore.getDrillStack(compId.value),
@@ -170,7 +260,7 @@ const detailFilters = computed(() =>
     field: clickedDetail.value?.field,
     value: clickedDetail.value?.value,
   }),
-)
+])
 
 const detailTitle = computed(() =>
   clickedDetail.value ? `${props.comp.name} · ${clickedDetail.value.value}` : props.comp.name,
@@ -193,12 +283,14 @@ interface ChartClickParams {
   name?: unknown
 }
 
-/** ECharts 数据项点击：按配置打开明细 / 逐层下钻 / 联动其他图表 */
+/** ECharts 数据项点击/双击：按配置打开明细 / 逐层下钻 / 联动其他图表 */
 function handleChartClick(params?: ChartClickParams) {
   if (!linkageStore.linkageEnabled) return
   if (!params || params.componentType !== 'series') return
   const intent = resolveChartClickIntent({
     clickAction: clickAction.value,
+    clickUrl: clickUrl.value,
+    targetDashboardId: targetDashboardId.value,
     field: effectiveDimensionField.value,
     value: params.name,
     drillFields: drillFields.value,
@@ -208,6 +300,10 @@ function handleChartClick(params?: ChartClickParams) {
   if (intent.type === 'detail') {
     clickedDetail.value = { field: intent.field, value: intent.value }
     detailVisible.value = true
+    return
+  }
+  if (intent.type === 'url' || intent.type === 'dashboard') {
+    handleNavigate(intent.type, intent.field, intent.value)
     return
   }
   if (intent.type === 'drill') {
@@ -222,10 +318,60 @@ function handleChartClick(params?: ChartClickParams) {
   })
 }
 
+/**
+ * 🔑 点击跳转：打开外链或另一张看板。
+ *   跨看板跳转会把当前点击值与已生效联动筛选编码进 query，目标看板加载后还原为联动条件。
+ */
+function handleNavigate(action: 'url' | 'dashboard', field: string, value: string) {
+  const navigation = resolveClickNavigation(
+    action,
+    {
+      clickUrl: clickUrl.value,
+      clickOpenMode: clickOpenMode.value,
+      targetDashboardId: targetDashboardId.value,
+    },
+    {
+      field,
+      value,
+      componentName: props.comp.name,
+      linkFilters: linkageStore.linkFilters,
+    },
+  )
+  if (!navigation) return
+
+  if (navigation.type === 'external') {
+    if (navigation.openMode === '_self') window.location.assign(navigation.url)
+    else window.open(navigation.url, '_blank', 'noopener,noreferrer')
+    return
+  }
+
+  const target = router.resolve({
+    name: 'Preview',
+    params: { id: navigation.dashboardId },
+    query: navigation.query,
+  })
+  if (navigation.openMode === '_self') {
+    void router.push(target)
+  } else {
+    window.open(target.href, '_blank', 'noopener,noreferrer')
+  }
+}
+
+/** 按配置的触发方式 (单击/双击) 绑定事件 */
 function bindChartEvents(inst: ECharts) {
   inst.off('click')
-  inst.on('click', handleChartClick)
+  inst.off('dblclick')
+  if (linkTrigger.value === 'dblclick') {
+    inst.on('dblclick', handleChartClick)
+  } else {
+    inst.on('click', handleChartClick)
+  }
 }
+
+// 触发方式切换后重新绑定事件
+watch(linkTrigger, () => {
+  if (chartInstance.value) bindChartEvents(chartInstance.value)
+})
 /** 🔑 按需初始化：IntersectionObserver 监听可见性，可见时才 init ECharts */
 let intersectionObserver: IntersectionObserver | null = null
 /** 🔑 防止 IO 回调重复调度 init */
@@ -238,6 +384,8 @@ let retryCount = 0
 /** 🔑 待应用的 option：如果 setOption 在 chart 初始化完成前被调用，先缓存，
  *   等 initChart 完成后立即应用，避免首次渲染丢失导致无入场动画。 */
 let pendingOption: ECOption | null = null
+/** 🔑 最近一次原始 option（未叠加联动高亮）：联动变化时用于重绘与取消后恢复 */
+let lastRawOption: ECOption | null = null
 /** 🔑 标记是否已完成首次 setOption（用于区分首次 vs 后续，决定是否启用 lazyUpdate） */
 let firstOptionApplied = false
 
@@ -260,11 +408,13 @@ function initChart() {
   }
   // 🔑 重新 init 后重置 firstOptionApplied，让首次 setOption 走同步路径触发入场动画
   firstOptionApplied = false
-  // 🔑 初始化完成后立即应用待处理的 option，触发首次入场动画
+  // 🔑 初始化完成后立即应用待处理的 option（叠加当前联动高亮），触发首次入场动画
   if (pendingOption) {
     const opt = pendingOption
     pendingOption = null
-    if (chartInstance.value) setOptionSafe(chartInstance.value, opt, false)
+    if (chartInstance.value) {
+      setOptionSafe(chartInstance.value, applyLinkHighlight(opt, highlightValue.value), false)
+    }
     firstOptionApplied = true
   }
 }
@@ -407,10 +557,23 @@ onBeforeUnmount(() => {
  */
 const REPLACE_MERGE_KEYS: string[] = ['dataZoom', 'series', 'xAxis', 'yAxis', 'legend']
 
+/**
+ * 🔑 联动高亮重绘：点击产生联动 / 取消联动时，用最近一次原始 option 重新 setOption。
+ *   源图表自身数据不会因自己的联动而变化，必须靠这里触发高亮渲染；
+ *   取消联动时 highlightValue 变为 null，同样的原始 option 重绘即可完全恢复。
+ */
+watch(highlightValue, (value) => {
+  const inst = chartInstance.value
+  if (!inst || !lastRawOption) return
+  setOptionSafe(inst, applyLinkHighlight(lastRawOption, value), true)
+})
+
 /** 供子类获取 chart 实例 */
 defineExpose({
   getChart: () => chartInstance.value,
   setOption: (option: ECOption) => {
+    // 🔑 记录原始 option（未叠加高亮），联动状态变化时用它重绘
+    lastRawOption = option
     const inst = chartInstance.value
     if (!inst) {
       // 🔑 chart 未初始化完成时缓存 option，initChart 完成后会自动应用
@@ -420,7 +583,7 @@ defineExpose({
     // 🔑 首次 setOption：同步执行，触发入场动画（首次无旧实例残留，不需要 replaceMerge）
     //   后续 setOption：启用 lazyUpdate + replaceMerge，
     //   让 ECharts 在下一帧批量处理，并且数组类组件整体替换，避免旧配置残留。
-    setOptionSafe(inst, option, firstOptionApplied)
+    setOptionSafe(inst, applyLinkHighlight(option, highlightValue.value), firstOptionApplied)
     if (!firstOptionApplied) firstOptionApplied = true
     // 容器尺寸为 0 时强制 resize：处理初始化时容器未布局完的情况
     const dom = chartRef.value
@@ -446,6 +609,38 @@ defineExpose({
 .base-chart {
   width: 100%;
   height: 100%;
+}
+
+/* 数据状态覆盖层：居中展示, 不阻挡图表交互以外的事件 */
+.chart-status {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--bi-text-muted, #9ca3af);
+  pointer-events: none;
+
+  &__icon {
+    font-size: 22px;
+    color: var(--bi-text-muted, #9ca3af);
+  }
+
+  &--loading {
+    background: color-mix(in srgb, var(--bi-panel-bg, #111827) 55%, transparent);
+  }
+
+  &--loading &__icon {
+    color: var(--bi-accent, #409eff);
+  }
+
+  &--error &__icon {
+    color: var(--bi-danger, #f87171);
+  }
 }
 
 /* 右上角操作区：明细按钮 + 联动/钻取提示 chip，不遮挡图表主体 */

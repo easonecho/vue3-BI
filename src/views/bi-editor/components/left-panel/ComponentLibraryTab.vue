@@ -16,10 +16,15 @@
             v-for="compMeta in filteredComponents(catKey)"
             :key="compMeta.type"
             class="component-item"
+            role="button"
+            tabindex="0"
             draggable="true"
+            :aria-label="t('editorUi.panel.addComponentAria', { name: compMeta.name })"
             @mouseenter="preloadComponent(compMeta.type)"
             @dragstart="handleDragStart($event, compMeta)"
             @click="handleAddComponent(compMeta)"
+            @keydown.enter.prevent="handleAddComponent(compMeta)"
+            @keydown.space.prevent="handleAddComponent(compMeta)"
           >
             <div class="component-preview">
               <div
@@ -48,11 +53,15 @@ import {
 } from '@/views/bi-editor/component-defs'
 import ComponentRenderer from '../canvas/ComponentRenderer.vue'
 import { preloadComponent } from '@/views/bi-editor/component-defs/registry'
+import i18n from '@/i18n'
 
 const props = defineProps<{
   /** 侧边栏是否收起：收起时折叠所有分类，展开时恢复 */
   collapsed: boolean
 }>()
+
+/** 🔑 直接用全局 i18n 实例：本组件在单测中不挂 i18n 插件，避免 useI18n 报错 */
+const t = i18n.global.t
 
 const emit = defineEmits<{
   (e: 'drag-start', event: DragEvent, meta: ComponentMeta): void
@@ -270,6 +279,13 @@ function handleAddComponent(meta: ComponentMeta) {
   &:active {
     cursor: grabbing;
     transform: translateY(0);
+  }
+
+  /* 🔑 键盘可达：Tab 聚焦时给出清晰的焦点环（鼠标点击不显示） */
+  &:focus-visible {
+    outline: 2px solid var(--bi-accent, #409eff);
+    outline-offset: 1px;
+    border-color: var(--bi-accent, #409eff);
   }
 }
 

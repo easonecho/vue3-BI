@@ -5,6 +5,7 @@ This template should help get you started developing with Vue 3 in Vite.
 ## 项目文档
 
 - [项目结构文档（拆分后）](docs/PROJECT_STRUCTURE.md)：目录分层、业务域结构、依赖规则、拆分记录与验证命令。
+- [组件插件开发指南](docs/PLUGIN_DEVELOPMENT.md)：ComponentDefinition 字段说明、内置组件与运行时插件的接入方式、propsSchema 约定与常见问题。
 
 ## Recommended IDE Setup
 

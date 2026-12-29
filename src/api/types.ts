@@ -159,6 +159,15 @@ export interface Dashboard {
   creator?: { id: number; username: string; nickname?: string | null } | null
   _count?: { charts?: number }
   charts?: Array<{ id: number; name: string; type: string }>
+  /** 最新一条发布审批单摘要（列表接口返回，0=待审批 1=已通过 2=已驳回 3=已撤回） */
+  approvals?: Array<{
+    id: number
+    status: number
+    submitterId: number
+    submitRemark?: string | null
+    approveRemark?: string | null
+    createdAt?: string
+  }> | null
   favorites?: Array<{ id: number }> | null  // 当前用户是否收藏 (有值=已收藏)
   createdAt?: string
   updatedAt?: string

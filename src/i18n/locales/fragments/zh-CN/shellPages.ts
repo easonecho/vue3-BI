@@ -31,6 +31,8 @@ export default {
     rotateHint: '横屏查看效果更佳',
     refreshManual: '手动刷新 (R)',
     refresh: '刷新 (R)',
+    resetLinkage: '复位联动（清空所有点击联动筛选与钻取）',
+    linkageReset: '联动与钻取状态已复位',
     showToolbar: '显示工具栏 (H)',
     pureMode: '纯净模式 (H)',
     exitFullscreen: '退出全屏 (F/Esc)',

@@ -27,7 +27,7 @@ interface StoreOptions {
   currentDashboardId?: number | null
   currentTemplateId?: number | null
   dashboardName?: string
-  saveDashboard?: () => Promise<void>
+  saveDashboard?: () => Promise<boolean>
 }
 
 function makeStore(options: StoreOptions = {}) {
@@ -38,7 +38,7 @@ function makeStore(options: StoreOptions = {}) {
     currentTemplateId: options.currentTemplateId ?? null,
     dashboardName: options.dashboardName ?? '看板',
     components: [],
-    saveDashboard: vi.fn(options.saveDashboard ?? (async () => {})),
+    saveDashboard: vi.fn(options.saveDashboard ?? (async () => true)),
     setDashboardId: vi.fn((id: number | null) => { store.currentDashboardId = id }),
     setDashboardName: vi.fn((name: string) => { store.dashboardName = name }),
     serializeLayout: vi.fn(() => ({
@@ -89,16 +89,34 @@ describe('useHeaderDocumentActions 保存', () => {
   it('新建看板保存后用 replace 补上 URL id', async () => {
     const { api, raw, router } = setup({
       currentDashboardId: null,
-      saveDashboard: async () => { raw.currentDashboardId = 5 },
+      saveDashboard: async () => {
+        raw.currentDashboardId = 5
+        return true
+      },
     })
     await api.handleSave()
     expect(raw.saveDashboard).toHaveBeenCalled()
     expect(router.replace).toHaveBeenCalledWith('/bi-editor/5')
   })
 
+  it('保存未完成（如版本冲突取消）时不跳转', async () => {
+    const { api, router } = setup({
+      currentDashboardId: null,
+      saveDashboard: async () => false,
+    })
+    await api.handleSave()
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
   it('已有 id 路由保存后不重复 replace', async () => {
     const { api, raw, router } = setup(
-      { currentDashboardId: 3, saveDashboard: async () => { raw.currentDashboardId = 3 } },
+      {
+        currentDashboardId: 3,
+        saveDashboard: async () => {
+          raw.currentDashboardId = 3
+          return true
+        },
+      },
       '3',
     )
     await api.handleSave()
@@ -119,7 +137,10 @@ describe('useHeaderDocumentActions 另存为', () => {
     const { api, raw, router } = setup({
       currentDashboardId: 3,
       dashboardName: '销售看板',
-      saveDashboard: async () => { raw.currentDashboardId = 9 },
+      saveDashboard: async () => {
+        raw.currentDashboardId = 9
+        return true
+      },
     })
     await api.handleSaveAs()
     expect(raw.setDashboardId).toHaveBeenCalledWith(null)
@@ -138,7 +159,10 @@ describe('useHeaderDocumentActions 另存为', () => {
   it('未命名看板使用默认副本名', async () => {
     const { api, raw } = setup({
       dashboardName: '',
-      saveDashboard: async () => { raw.currentDashboardId = 10 },
+      saveDashboard: async () => {
+        raw.currentDashboardId = 10
+        return true
+      },
     })
     await api.handleSaveAs()
     expect(raw.setDashboardName).toHaveBeenCalledWith('未命名看板 的副本')

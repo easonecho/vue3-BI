@@ -4,9 +4,11 @@ import i18n from '@/i18n'
 import type {
   ComponentInstance,
   CanvasState,
+  DashboardGridConfig,
   GuideLine,
   DashboardLayout,
 } from '@/views/bi-editor/types'
+import { DEFAULT_GRID_CONFIG } from '@/views/bi-editor/utils/grid-layout'
 import { createDashboard, updateDashboard, getDashboardDetail } from '@/api/dashboard'
 import {
   getDashboardTemplateDetail,
@@ -25,6 +27,8 @@ export interface EditorSessionDeps {
   canvas: Ref<CanvasState>
   components: Ref<ComponentInstance[]>
   guides: Ref<GuideLine[]>
+  /** 12 栅格配置（随看板持久化） */
+  gridConfig: Ref<DashboardGridConfig>
   selectedId: Ref<string | null>
   isLoading: Ref<boolean>
   isDirty: Ref<boolean>
@@ -48,7 +52,7 @@ export interface EditorSessionApi {
   serializeLayout: () => DashboardLayout
   applyLayout: (layout: DashboardLayout) => void
   loadDashboard: (id: number) => Promise<void>
-  saveDashboard: () => Promise<void>
+  saveDashboard: (options?: SaveDashboardOptions) => Promise<boolean>
   saveDraft: () => boolean
   loadDraft: () => EditorDraft | null
   clearDraft: (key?: string) => void
@@ -61,6 +65,14 @@ export interface EditorSessionApi {
     category?: string
     isPublic?: boolean
   }) => Promise<DashboardTemplate | null>
+}
+
+/** 保存看板的可选项 */
+export interface SaveDashboardOptions {
+  /** 静默保存：不弹成功提示、版本冲突不弹确认框（自动保存使用） */
+  silent?: boolean
+  /** 是否截取缩略图，默认 true；自动保存跳过以降低开销（后端缺省字段保留原缩略图） */
+  withThumbnail?: boolean
 }
 
 /**
@@ -79,6 +91,7 @@ export function createEditorSession(deps: EditorSessionDeps): EditorSessionApi {
     canvas,
     components,
     guides,
+    gridConfig,
     selectedId,
     isLoading,
     isDirty,
@@ -110,7 +123,7 @@ export function createEditorSession(deps: EditorSessionDeps): EditorSessionApi {
    * 视口状态(zoom/scrollX/scrollY)不持久化, 加载时由 resetViewport 还原。
    */
   function serializeLayout(): DashboardLayout {
-    return serializeEditorLayout(canvas.value, components.value, guides.value)
+    return serializeEditorLayout(canvas.value, components.value, guides.value, gridConfig.value)
   }
 
   /**
@@ -122,6 +135,7 @@ export function createEditorSession(deps: EditorSessionDeps): EditorSessionApi {
       canvas,
       components,
       guides,
+      gridConfig,
       selectedId,
       isLoading,
       isDirty,
@@ -157,19 +171,24 @@ export function createEditorSession(deps: EditorSessionDeps): EditorSessionApi {
   /**
    * 保存看板：新建调 create，已有调 update（带乐观锁）。
    * 版本冲突时询问用户是否覆盖；覆盖保存不携带 version，直接以当前内容为准。
+   *
+   * @returns 是否真正完成保存（被冲突取消/正在保存时返回 false）
    */
-  async function saveDashboard() {
-    if (isSaving.value) return
+  async function saveDashboard(options: SaveDashboardOptions = {}): Promise<boolean> {
+    if (isSaving.value) return false
     isSaving.value = true
     // 🔑 新建保存成功后 currentDashboardId 会变，草稿 key 也会变，先记下原 key
     const draftKey = currentDraftKey()
     try {
       // 🔑 保存前截取画布快照作为缩略图（失败不阻断保存）
+      //   自动保存跳过缩略图：html-to-image 全画布截图开销大，且后端缺省该字段会保留原图
       let thumbnail: string | undefined
-      try {
-        thumbnail = (await captureThumbnail()) ?? undefined
-      } catch (e) {
-        console.warn('[bi-editor] captureThumbnail failed, save without thumbnail', e)
+      if (options.withThumbnail !== false) {
+        try {
+          thumbnail = (await captureThumbnail()) ?? undefined
+        } catch (e) {
+          console.warn('[bi-editor] captureThumbnail failed, save without thumbnail', e)
+        }
       }
       const buildPayload = (withVersion: boolean) => {
         const layout = serializeLayout() as unknown as Record<string, unknown>
@@ -188,7 +207,11 @@ export function createEditorSession(deps: EditorSessionDeps): EditorSessionApi {
           currentDashboardId.value = res.data.id
           dashboardVersion.value = res.data.version ?? 1
         } else {
-          const res = await updateDashboard(currentDashboardId.value, buildPayload(withVersion))
+          const res = await updateDashboard(
+            currentDashboardId.value,
+            buildPayload(withVersion),
+            options.silent ? { silent: true } : undefined,
+          )
           if (typeof res.data.version === 'number') dashboardVersion.value = res.data.version
         }
       }
@@ -197,6 +220,8 @@ export function createEditorSession(deps: EditorSessionDeps): EditorSessionApi {
         await submit(true)
       } catch (e) {
         if (!isVersionConflict(e) || currentDashboardId.value === null) throw e
+        // 🔑 静默保存（自动保存）遇冲突直接放弃，保持 isDirty，等用户手动保存时再确认覆盖
+        if (options.silent) return false
         const overwrite = await ElMessageBox.confirm(
           i18n.global.t('appMessages.editor.saveConflictMessage'),
           i18n.global.t('appMessages.editor.saveConflictTitle'),
@@ -208,12 +233,13 @@ export function createEditorSession(deps: EditorSessionDeps): EditorSessionApi {
         )
           .then(() => true)
           .catch(() => false)
-        if (!overwrite) return
+        if (!overwrite) return false
         await submit(false)
       }
       isDirty.value = false
       clearDraft(draftKey)
-      ElMessage.success(i18n.global.t('appMessages.editor.saveSuccess'))
+      if (!options.silent) ElMessage.success(i18n.global.t('appMessages.editor.saveSuccess'))
+      return true
     } finally {
       isSaving.value = false
     }
@@ -265,6 +291,7 @@ export function createEditorSession(deps: EditorSessionDeps): EditorSessionApi {
     isTemplateMode.value = false
     currentTemplateId.value = null
     dashboardName.value = i18n.global.t('appMessages.editor.untitledDashboard')
+    gridConfig.value = { ...DEFAULT_GRID_CONFIG }
     components.value = []
     guides.value = []
     selectedId.value = null
@@ -287,6 +314,7 @@ export function createEditorSession(deps: EditorSessionDeps): EditorSessionApi {
     templateDescription.value = ''
     templateCategory.value = undefined
     templateIsPublic.value = true
+    gridConfig.value = { ...DEFAULT_GRID_CONFIG }
     components.value = []
     guides.value = []
     selectedId.value = null

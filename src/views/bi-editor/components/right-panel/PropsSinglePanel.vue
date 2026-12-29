@@ -145,6 +145,49 @@
         </div>
       </el-collapse-item>
 
+      <!-- 🔑 Tab 轮播容器: 页签归属配置 (仅 tab-container 类型显示) -->
+      <el-collapse-item v-if="isTabContainer" name="tab-pages">
+        <template #title>
+          <span class="collapse-title">{{ t('editorMaterial.ui.tabConfigTitle') }}</span>
+        </template>
+        <div class="tab-pages">
+          <div v-for="(page, idx) in draftPages" :key="page.id" class="tab-page-row">
+            <el-input
+              v-model="page.name"
+              size="small"
+              :placeholder="t('editorMaterial.ui.tabName')"
+              class="tab-page-row__name"
+              @change="commitPages"
+            />
+            <el-select
+              v-model="page.componentIds"
+              size="small"
+              multiple
+              collapse-tags
+              collapse-tags-tooltip
+              filterable
+              :placeholder="t('editorMaterial.ui.tabAssignComponents')"
+              class="tab-page-row__assign"
+              @change="commitPages"
+            >
+              <el-option v-for="cid in candidateIds" :key="cid" :label="nameOf(cid)" :value="cid" />
+            </el-select>
+            <el-button
+              link
+              type="danger"
+              size="small"
+              :disabled="draftPages.length <= 1"
+              @click="removePage(idx)"
+              >{{ t('editorUi.data.delete') }}</el-button
+            >
+          </div>
+          <el-button size="small" @click="addPage">{{
+            t('editorMaterial.ui.tabAddPage')
+          }}</el-button>
+          <div class="tab-pages__hint">{{ t('editorMaterial.ui.tabConfigHint') }}</div>
+        </div>
+      </el-collapse-item>
+
       <!-- 🔑 Schema 驱动：按 group 分组渲染组件特有属性（每个 group 也做成一个可折叠项） -->
       <template v-if="currentDefinition">
         <el-collapse-item
@@ -175,11 +218,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PropField } from '@/views/bi-editor/component-defs/types'
 import { useBiEditorStore } from '@/stores/bi-editor'
 import { getDefinition } from '@/views/bi-editor/component-defs'
+import {
+  collectCandidatesInside,
+  normalizePages,
+  type TabPageDef,
+} from '@/views/bi-editor/composables/tab-container'
 import PropFieldRenderer from '../property/PropFieldRenderer.vue'
 import ComponentCodeConfig from './ComponentCodeConfig.vue'
 import AlignActions from './AlignActions.vue'
@@ -233,10 +281,90 @@ function updateProp(key: string, value: any) {
     }
   }
 }
+
+// ====== Tab 轮播容器: 页签配置 (归属组件 + 页签名) ======
+
+const isTabContainer = computed(() => store.selectedComponent?.type === 'tab-container')
+
+const draftPages = ref<TabPageDef[]>([])
+
+/** 几何收纳候选: 完全落在容器矩形内的组件 */
+const candidateIds = computed<string[]>(() => {
+  const comp = store.selectedComponent
+  if (!comp) return []
+  return collectCandidatesInside(comp, store.components)
+})
+
+function nameOf(id: string): string {
+  return store.components.find((c) => c.id === id)?.name ?? id
+}
+
+watch(
+  () => store.selectedComponent?.props?.pages,
+  (next) => {
+    draftPages.value = normalizePages(next).map((p) => ({
+      ...p,
+      componentIds: [...p.componentIds],
+    }))
+  },
+  { immediate: true, deep: true },
+)
+
+function commitPages() {
+  if (!store.selectedId) return
+  store.updateComponent(store.selectedId, {
+    props: {
+      ...store.selectedComponent?.props,
+      pages: draftPages.value.map((p) => ({
+        id: p.id,
+        name: p.name.trim() || `页签 ${p.id}`,
+        componentIds: [...p.componentIds],
+      })),
+    },
+  })
+}
+
+function addPage() {
+  draftPages.value.push({ id: `page_${Date.now()}`, name: '', componentIds: [] })
+  commitPages()
+}
+
+function removePage(idx: number) {
+  draftPages.value.splice(idx, 1)
+  commitPages()
+}
 </script>
 
 <style scoped lang="less">
 @import './shared.less';
+
+/* 🔑 Tab 页签配置 */
+.tab-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  .tab-page-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+
+    &__name {
+      flex: 0 0 110px;
+    }
+
+    &__assign {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
+  &__hint {
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--bi-text-muted, #6b7280);
+  }
+}
 
 /* 🔑 属性面板的折叠样式（保持和 LeftPanel 视觉一致） */
 .props-section :deep(.el-collapse) {

@@ -10,6 +10,7 @@ import { useLinkageStore } from '@/stores/linkage'
 import type { ComponentInstance } from '@/views/bi-editor/types'
 import type { AggregateFn, DatasetQueryParams } from '@/api/dataset'
 import { AGGREGATE_FNS, buildAggregateFilters } from './aggregate-request'
+import { normalizeChartFilters, splitChartFilters } from './chart-filters'
 import type { LinkFieldMap } from './linkage-filter'
 
 export interface MetricAggregationOptions {
@@ -44,6 +45,10 @@ export function useMetricAggregation(
       comp.id,
       comp.props?.linkFieldMap as LinkFieldMap | undefined,
     )
+    // 🔑 图表级过滤器: 度量字段自身条件无法在单值聚合结果上表达, 仅下推其余字段条件
+    const dcFilters = (comp.dataConfig as Record<string, unknown> | undefined)?.filters
+    const { pushdown } = splitChartFilters(normalizeChartFilters(dcFilters), [field ?? ''])
+    filters.push(...pushdown)
 
     return {
       groupBy: [],

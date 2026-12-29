@@ -2,6 +2,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
 import type { useBiEditorStore } from '@/stores/bi-editor'
 import type { DashboardLayout } from '@/views/bi-editor/types'
+import { trackAction } from '@/utils/analytics'
 import i18n from '@/i18n'
 
 type BiEditorStore = ReturnType<typeof useBiEditorStore>
@@ -40,7 +41,13 @@ export function useHeaderDocumentActions(
       return
     }
     try {
-      await store.saveDashboard()
+      const saved = await store.saveDashboard()
+      // 🔑 冲突取消 / 已在保存中时不算完成，避免误报埋点
+      if (!saved) return
+      trackAction('editor_save', {
+        dashboardId: store.currentDashboardId,
+        meta: { componentCount: store.components.length },
+      })
       // 🔑 新建保存后 URL 还停留在 /bi-editor(无 id)，用 replace 补上 id
       if (route.params.id == null && store.currentDashboardId != null) {
         router.replace(`/bi-editor/${store.currentDashboardId}`)
@@ -61,8 +68,9 @@ export function useHeaderDocumentActions(
           name: store.dashboardName || t('editorUi.header.untitledDashboard'),
         }),
       )
-      await store.saveDashboard()
-      if (store.currentDashboardId != null) {
+      const saved = await store.saveDashboard()
+      if (saved && store.currentDashboardId != null) {
+        trackAction('editor_save_as', { dashboardId: store.currentDashboardId })
         router.replace(`/bi-editor/${store.currentDashboardId}`)
         ElMessage.success(t('editorUi.header.saveAsSuccess'))
       }
@@ -81,6 +89,7 @@ export function useHeaderDocumentActions(
     if (store.isDirty) {
       ElMessage.info(t('editorUi.header.previewDirtyHint'))
     }
+    trackAction('editor_preview', { dashboardId: store.currentDashboardId })
     router.push(`/preview/${store.currentDashboardId}`)
   }
 
@@ -104,6 +113,10 @@ export function useHeaderDocumentActions(
     a.click()
     document.body.removeChild(a)
     URL.revokeObjectURL(url)
+    trackAction('editor_export_json', {
+      dashboardId: store.currentDashboardId,
+      meta: { componentCount: store.components.length },
+    })
     ElMessage.success(t('editorUi.header.exportJsonSuccess'))
   }
 
@@ -148,6 +161,7 @@ export function useHeaderDocumentActions(
           name: store.dashboardName || t('editorUi.header.untitled'),
         }),
       )
+      trackAction('editor_import_json', { meta: { componentCount: store.components.length } })
       ElMessage.success(t('editorUi.header.importSuccess', { file: file.name }))
     } catch (err) {
       console.error('[HeaderToolbar] import JSON failed', err)

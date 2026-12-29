@@ -39,11 +39,16 @@
               class="canvas-sheet"
               :class="{ 'pan-mode': !readonly && (isSpacePressed || isPanning) }"
               :style="canvasSheetStyle"
+              :role="readonly ? undefined : 'listbox'"
+              :aria-multiselectable="readonly ? undefined : 'true'"
+              :aria-label="readonly ? undefined : t('editorUi.canvas.canvasAriaLabel')"
               @click="readonly ? undefined : handleEmptyAreaDelegation($event)"
               @mousedown="readonly ? undefined : handleSheetMouseDownDelegation($event)"
               @contextmenu.prevent="readonly ? undefined : onCanvasContextMenu($event)"
               @dblclick="readonly ? undefined : onSheetDblClick($event)"
             >
+              <CanvasGridColumns v-if="!readonly" />
+
               <CanvasSnapLines
                 v-if="!readonly"
                 :vertical="snapLines.vertical"
@@ -105,6 +110,7 @@
                 :multi-selected="readonly ? false : store.selectedIdSet.has(comp.id)"
                 :resize-handles="readonly ? [] : resizeHandles"
                 :belongs-to-selected-group="readonly ? false : store.isInSelectedGroup(comp.id)"
+                :readonly="readonly"
                 @select="onItemSelect"
                 @wrapper-mousedown="onItemWrapperMouseDown"
                 @resize-start="onItemResizeStart"
@@ -134,6 +140,7 @@ import { useI18n } from 'vue-i18n'
 import { Plus } from '@element-plus/icons-vue'
 import { useBiEditorStore } from '@/stores/bi-editor'
 import CanvasSnapLines from './CanvasSnapLines.vue'
+import CanvasGridColumns from './CanvasGridColumns.vue'
 import CanvasComponentItem from './CanvasComponentItem.vue'
 import CanvasInfoBar from './CanvasInfoBar.vue'
 import GroupBox from './GroupBox.vue'
@@ -235,7 +242,7 @@ escapeHook = () => abortActiveResize()
  *   - Ctrl (Meta)：切换该组件在选中集合中的状态
  *   - 无修饰：直接单选
  */
-function handleSelect(event: MouseEvent | undefined, id: string) {
+function handleSelect(event: MouseEvent | KeyboardEvent | undefined, id: string) {
   if (!event || !(event instanceof MouseEvent)) {
     store.selectComponent(id)
     interactionHandleSelect(id)
@@ -324,7 +331,7 @@ const { visibleComponents } = useViewportCulling({
  */
 // 🔑 性能优化：稳定的事件处理器引用。
 //   模板内联箭头函数每次渲染创建新引用 → CanvasComponentItem props 不等 → 无谓子组件更新。
-const onItemSelect = (ev: MouseEvent, id: string) => {
+const onItemSelect = (ev: MouseEvent | KeyboardEvent, id: string) => {
   if (!readonly) handleSelect(ev, id)
 }
 const onItemWrapperMouseDown = (e: MouseEvent, id: string) => {

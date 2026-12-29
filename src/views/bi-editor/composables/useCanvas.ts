@@ -1,4 +1,6 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ElMessage } from 'element-plus'
+import i18n from '@/i18n'
 import { useBiEditorStore } from '@/stores/bi-editor'
 import { MIN_ZOOM, MAX_ZOOM } from '@/views/bi-editor/constants/canvas-constants'
 
@@ -170,19 +172,32 @@ export function useKeyboardShortcuts() {
       return
     }
 
-    // 🔑 Ctrl+C 复制选中组件到剪贴板（系统+模块内双写）
+    // 🔑 Ctrl+Shift+C 复制选中组件样式（样式刷）; Ctrl+C 复制组件到剪贴板（系统+模块内双写）
     if (ctrlOrMeta && e.key === 'c') {
       const ids = getSelectedIds()
       if (ids.length === 0) return
       e.preventDefault()
+      if (e.shiftKey) {
+        store.copyStyle()
+        ElMessage.success(i18n.global.t('appMessages.editor.styleCopied'))
+        return
+      }
       // 异步写入剪贴板不阻塞键盘事件
       store.copyToClipboard()
       return
     }
 
-    // 🔑 Ctrl+V 从剪贴板粘贴组件
+    // 🔑 Ctrl+V 从剪贴板粘贴组件 / Ctrl+Shift+V 应用样式刷
     if (ctrlOrMeta && e.key === 'v') {
       e.preventDefault()
+      if (e.shiftKey) {
+        // 样式刷：把已复制的样式应用到当前选中组件
+        const applied = store.applyStyle()
+        if (applied > 0) {
+          ElMessage.success(i18n.global.t('appMessages.editor.styleApplied', { count: applied }))
+        }
+        return
+      }
       store.pasteFromClipboard()
       return
     }

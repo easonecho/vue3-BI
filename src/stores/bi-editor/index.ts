@@ -1,7 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import i18n from '@/i18n'
-import type { ComponentInstance, CanvasState, GuideLine } from '@/views/bi-editor/types'
+import type {
+  ComponentInstance,
+  CanvasState,
+  DashboardGridConfig,
+  GuideLine,
+} from '@/views/bi-editor/types'
 import { getMeta, CATEGORY_GROUPS, CATEGORY_LABELS } from './metadata'
 import { useHistory } from './history'
 import { useComponentOperations } from './use-components'
@@ -9,8 +14,14 @@ import { useCanvasOperations } from './use-canvas'
 import { createEditorSession } from './editor-session'
 import { createCanvasExport } from './canvas-export'
 import { createClipboard } from './clipboard'
+import { createStyleBrush } from './style-brush'
 import { createCanvasAlign } from './canvas-align'
 import { DEFAULT_ZOOM, DEFAULT_VIEWPORT_OFFSET } from '@/views/bi-editor/constants/canvas-constants'
+import {
+  DEFAULT_GRID_CONFIG,
+  applyGridToComponents,
+} from '@/views/bi-editor/utils/grid-layout'
+import { hiddenComponentIds } from '@/views/bi-editor/composables/tab-container'
 
 export type { EditorDraft } from './editor-session'
 
@@ -46,6 +57,8 @@ export const useBiEditorStore = defineStore('bi-editor', () => {
   })
 
   const components = ref<ComponentInstance[]>([])
+  /** 12 栅格配置（随看板持久化；老看板缺省 12 列） */
+  const gridConfig = ref<DashboardGridConfig>({ ...DEFAULT_GRID_CONFIG })
   const selectedId = ref<string | null>(null)
   // 🔑 多选状态：选中 ID 的集合。selectedId 是「主选中」（最后被选中的组件，用于右键菜单、Delete 删除目标）
   //   使用数组而非 Set：Vue 3 对 ref<Set> 的 .has() 在 Pinia setup store 中的响应式追踪不够可靠，
@@ -91,8 +104,27 @@ export const useBiEditorStore = defineStore('bi-editor', () => {
     if (!isLoading.value) isDirty.value = true
   }
 
-  // 🔑 包装 pushHistory：同时标记 dirty（所有调用 pushHistory 的操作都是用户改动）
+  /**
+   * 🔑 栅格归一化：把组件当前像素位置反推为 12 栅格并重新流式打包。
+   *   在每次提交历史前执行，保证编辑器画布与预览/分享的流式布局一致。
+   */
+  function normalizeGridPositions() {
+    if (components.value.length === 0) return
+    // 不可见组件 / Tab 非当前页组件不参与流式占位，保证与预览渲染一致
+    const hidden = hiddenComponentIds(components.value as never)
+    const visible = components.value.filter((c) => c.visible !== false && !hidden.has(c.id))
+    if (visible.length === 0) return
+    const packed = applyGridToComponents(visible, canvas.value.width, gridConfig.value)
+    const packedById = new Map(packed.components.map((c) => [c.id, c]))
+    components.value = components.value.map((c) => packedById.get(c.id) ?? c)
+    if (packed.contentHeight > canvas.value.height) {
+      canvas.value = { ...canvas.value, height: packed.contentHeight }
+    }
+  }
+
+  // 🔑 包装 pushHistory：先做栅格归一化，再记录快照并标记 dirty
   function pushHistory() {
+    normalizeGridPositions()
     rawPushHistory()
     markDirty()
   }
@@ -203,6 +235,7 @@ export const useBiEditorStore = defineStore('bi-editor', () => {
     canvas,
     components,
     guides,
+    gridConfig,
     selectedId,
     isLoading,
     isDirty,
@@ -222,6 +255,14 @@ export const useBiEditorStore = defineStore('bi-editor', () => {
 
   // ========== 剪贴板 ==========
   const { copyToClipboard, pasteFromClipboard } = createClipboard({
+    components,
+    selectedId,
+    selectedIds,
+    pushHistory,
+  })
+
+  // ========== 样式刷 ==========
+  const { copyStyle, applyStyle, hasStyleClipboard, brushType } = createStyleBrush({
     components,
     selectedId,
     selectedIds,
@@ -257,6 +298,7 @@ export const useBiEditorStore = defineStore('bi-editor', () => {
     // 状态
     canvas,
     components,
+    gridConfig,
     selectedId,
     selectedIds,
     selectedComponent,
@@ -341,6 +383,11 @@ export const useBiEditorStore = defineStore('bi-editor', () => {
     // 剪贴板方法
     copyToClipboard,
     pasteFromClipboard,
+    // 样式刷
+    copyStyle,
+    applyStyle,
+    hasStyleClipboard,
+    brushType,
     // 看板会话状态
     currentDashboardId,
     dashboardVersion,

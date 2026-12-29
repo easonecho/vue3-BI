@@ -8,22 +8,55 @@
     </div>
     <el-divider direction="vertical" />
     <el-input
-      v-model="store.dashboardName"
+      v-model="dashboardName"
       class="file-name-input"
       size="small"
       :placeholder="t('editorUi.header.untitledReport')"
     />
     <span v-if="store.isDirty" class="dirty-dot" :title="t('editorUi.header.dirtyTitle')"></span>
+    <!-- 🔑 编辑锁提示：显示同一看板的其他编辑者（presence 心跳，10s 刷新） -->
+    <el-tooltip
+      v-if="hasOthers"
+      :content="t('editorUi.header.editingOthersTitle', { names: editorNames })"
+      placement="bottom"
+    >
+      <span class="presence-badge">
+        <el-icon :size="13"><UserFilled /></el-icon>
+        <span>{{
+          t('editorUi.header.editingOthers', { count: editors.length })
+        }}</span>
+      </span>
+    </el-tooltip>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { DataAnalysis } from '@element-plus/icons-vue'
+import { DataAnalysis, UserFilled } from '@element-plus/icons-vue'
 import { useBiEditorStore } from '@/stores/bi-editor'
+import { useDashboardPresence } from '@/views/bi-editor/composables/useDashboardPresence'
 
 const store = useBiEditorStore()
 const { t } = useI18n()
+
+const { editors, hasOthers } = useDashboardPresence()
+
+const editorNames = computed(() =>
+  editors.value.map((item) => item.nickname || item.username).join(', '),
+)
+
+/**
+ * 🔑 看板名称双向绑定：输入即标记未保存，保证自动保存 / 离开提示能覆盖重命名。
+ *   不能用 store.setDashboardName：该函数会把空值替换为「未命名报表」，输入时无法清空重填。
+ */
+const dashboardName = computed({
+  get: () => store.dashboardName,
+  set: (value: string) => {
+    store.dashboardName = value
+    store.markDirty()
+  },
+})
 </script>
 
 <style scoped lang="less">
@@ -74,5 +107,20 @@ const { t } = useI18n()
   background: var(--bi-accent, #409eff);
   display: inline-block;
   flex-shrink: 0;
+}
+
+/* 🔑 presence 徽标：其他用户正在编辑时显示 */
+.presence-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  white-space: nowrap;
+  cursor: default;
 }
 </style>

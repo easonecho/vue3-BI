@@ -11,7 +11,7 @@
 import i18n from '@/i18n'
 
 /** 导出目标选择器：按优先级匹配预览页 / 分享页画布 */
-export const EXPORT_TARGET_SELECTOR = '.dashboard-canvas, .canvas-sheet'
+export const EXPORT_TARGET_SELECTOR = '.dashboard-grid-canvas, .dashboard-canvas, .canvas-sheet'
 
 /** 查找当前页面可导出的画布 DOM */
 export function resolveExportTarget(): HTMLElement | null {

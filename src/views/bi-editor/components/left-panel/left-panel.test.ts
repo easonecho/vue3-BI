@@ -74,6 +74,22 @@ describe('ComponentLibraryTab', () => {
     expect(firstComponent?.type).toBeTruthy()
   })
 
+  it('组件卡片具备 button 语义，键盘 Enter / 空格 也能添加组件', async () => {
+    const wrapper = mountWith(ComponentLibraryTab, { collapsed: false })
+    const first = wrapper.findAll('.component-item')[0]
+    expect(first.attributes('role')).toBe('button')
+    expect(first.attributes('tabindex')).toBe('0')
+    expect(first.attributes('aria-label')).toContain('添加组件')
+
+    await first.trigger('keydown', { key: 'Enter' })
+    await first.trigger('keydown', { key: ' ' })
+    const events = wrapper.emitted('add-component')
+    expect(events).toHaveLength(2)
+    expect((events?.[1]?.[0] as ComponentMeta | undefined)?.type).toBe(
+      (events?.[0]?.[0] as ComponentMeta | undefined)?.type,
+    )
+  })
+
   it('拖拽卡片会写入 dataTransfer 并对外 emit drag-start', async () => {
     const wrapper = mountWith(ComponentLibraryTab, { collapsed: false })
     const setData = vi.fn()

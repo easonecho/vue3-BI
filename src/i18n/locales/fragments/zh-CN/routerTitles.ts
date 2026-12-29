@@ -7,6 +7,7 @@ export default {
     share: '看板分享',
     embed: '看板嵌入',
     dashboard: '看板管理',
+    dashboardApprovals: '审批中心',
     dashboardTemplates: '模板库',
     material: '素材管理',
     users: '用户管理',

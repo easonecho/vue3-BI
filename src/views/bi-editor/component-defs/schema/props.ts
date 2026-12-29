@@ -16,6 +16,7 @@ export type PropFieldType =
   | 'table' // 表格（列配置）
   | 'json' // JSON 编辑器
   | 'asset' // 🔑 素材选择器（从素材库选择 video/image/decor 素材）
+  | 'dashboard' // 🔑 看板选择器（点击跳转目标看板）
 
 /** 🔑 条件显隐：根据其他 props 字段的值决定当前字段是否显示 */
 export interface VisibleWhen {

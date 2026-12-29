@@ -7,6 +7,7 @@ export default {
     share: 'Dashboard Share',
     embed: 'Dashboard Embed',
     dashboard: 'Dashboards',
+    dashboardApprovals: 'Approval Center',
     dashboardTemplates: 'Template Library',
     material: 'Material Management',
     users: 'User Management',

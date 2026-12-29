@@ -20,6 +20,11 @@
         <el-icon><Refresh /></el-icon>
       </el-button>
     </el-tooltip>
+    <el-tooltip :content="t('previewPage.resetLinkage')" placement="bottom">
+      <el-button text :aria-label="t('previewPage.resetLinkage')" @click="emit('reset-linkage')">
+        <el-icon><Connection /></el-icon>
+      </el-button>
+    </el-tooltip>
     <el-tooltip
       :content="pureMode ? t('previewPage.showToolbar') : t('previewPage.pureMode')"
       placement="bottom"
@@ -85,6 +90,7 @@ import {
   ArrowLeft,
   Clock,
   CloseBold,
+  Connection,
   Download,
   FullScreen,
   Hide,
@@ -109,6 +115,7 @@ const emit = defineEmits<{
   'update:autoRefreshInterval': [value: number]
   back: []
   refresh: []
+  'reset-linkage': []
   'toggle-pure': []
   'toggle-fullscreen': []
   'reset-auto-refresh': []

@@ -27,7 +27,7 @@ function keysOf(fields: PropField[]): string[] {
 }
 
 describe('组件 Schema 组合', () => {
-  it('chartCommonSchema 按「标题 / 图例 / 提示框 / 动画 / 画布内边距 / 注释 / 条件格式 / 交互」顺序组合', () => {
+  it('chartCommonSchema 按「标题 / 图例 / 提示框 / 动画 / 画布内边距 / 注释 / 条件格式 / 数据刷新 / 交互」顺序组合', () => {
     const keys = keysOf(chartCommonSchema)
     expect(keys[0]).toBe('titleShow')
     expect(keys).toContain('legendShow')
@@ -36,8 +36,13 @@ describe('组件 Schema 组合', () => {
     expect(keys).toContain('gridContainLabel')
     expect(keys[keys.indexOf('gridContainLabel') + 1]).toBe('annotationShow')
     expect(keys[keys.indexOf('annotationFontSize') + 1]).toBe('conditionalColorShow')
-    expect(keys[keys.indexOf('conditionalColorRules') + 1]).toBe('clickAction')
-    expect(keys[keys.length - 1]).toBe('clickAction')
+    expect(keys[keys.indexOf('conditionalColorRules') + 1]).toBe('refreshInterval')
+    expect(keys[keys.indexOf('refreshInterval') + 1]).toBe('clickAction')
+    expect(keys[keys.indexOf('clickAction') + 1]).toBe('clickUrl')
+    expect(keys[keys.indexOf('clickUrl') + 1]).toBe('targetDashboardId')
+    expect(keys[keys.indexOf('targetDashboardId') + 1]).toBe('clickOpenMode')
+    expect(keys[keys.indexOf('clickOpenMode') + 1]).toBe('linkTrigger')
+    expect(keys[keys.length - 1]).toBe('linkTrigger')
   })
 
   it('chartAxesSchema 按「X 轴 / Y 轴 / 数据缩放 / 数据对比 / 参考线」顺序组合', () => {

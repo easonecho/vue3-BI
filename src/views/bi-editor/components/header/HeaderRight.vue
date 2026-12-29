@@ -40,12 +40,18 @@
         <el-icon><Collection /></el-icon>
       </el-button>
     </el-tooltip>
+    <el-tooltip :content="t('editorUi.header.shortcutsTip')" placement="bottom">
+      <el-button :aria-label="t('editorUi.header.shortcutsTip')" @click="openShortcuts">
+        <el-icon><QuestionFilled /></el-icon>
+      </el-button>
+    </el-tooltip>
     <el-tooltip :content="t('editorUi.header.saveTip')" placement="bottom">
       <el-button type="primary" :loading="store.isSaving" @click="handleSave">
         <el-icon><FolderChecked /></el-icon>
         <span>{{ t('editorUi.header.save') }}</span>
       </el-button>
     </el-tooltip>
+    <ShortcutsHelpDialog ref="shortcutsDialogRef" />
   </div>
 </template>
 
@@ -61,10 +67,12 @@ import {
   FolderChecked,
   Picture,
   Printer,
+  QuestionFilled,
 } from '@element-plus/icons-vue'
 import { useBiEditorStore } from '@/stores/bi-editor'
 import { useHeaderDocumentActions } from '@/views/bi-editor/composables/useHeaderDocumentActions'
 import { useHeaderExport } from '@/views/bi-editor/composables/useHeaderExport'
+import ShortcutsHelpDialog from './ShortcutsHelpDialog.vue'
 
 const emit = defineEmits<{ 'open-template-dialog': [] }>()
 
@@ -73,6 +81,11 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const importJsonInputRef = ref<HTMLInputElement | null>(null)
+const shortcutsDialogRef = ref<InstanceType<typeof ShortcutsHelpDialog> | null>(null)
+
+function openShortcuts() {
+  shortcutsDialogRef.value?.open()
+}
 
 const { handleSave, handleSaveAs, handlePreview, handleExportJson, onImportJsonFile } =
   useHeaderDocumentActions({

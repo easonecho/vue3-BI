@@ -1,7 +1,14 @@
 import { nextTick, ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CanvasState, ComponentInstance, GuideLine, DashboardLayout } from '@/views/bi-editor/types'
+import type {
+  CanvasState,
+  ComponentInstance,
+  DashboardGridConfig,
+  GuideLine,
+  DashboardLayout,
+} from '@/views/bi-editor/types'
 import { DEFAULT_ZOOM, DEFAULT_VIEWPORT_OFFSET } from '@/views/bi-editor/constants/canvas-constants'
+import { DEFAULT_GRID_CONFIG } from '@/views/bi-editor/utils/grid-layout'
 
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
@@ -104,6 +111,7 @@ function createHarness() {
   const canvas = ref<CanvasState>(makeCanvas())
   const components = ref<ComponentInstance[]>([])
   const guides = ref<GuideLine[]>([])
+  const gridConfig = ref<DashboardGridConfig>({ ...DEFAULT_GRID_CONFIG })
   const selectedId = ref<string | null>(null)
   const isLoading = ref(false)
   const isDirty = ref(false)
@@ -124,6 +132,7 @@ function createHarness() {
     canvas,
     components,
     guides,
+    gridConfig,
     selectedId,
     isLoading,
     isDirty,
@@ -277,7 +286,7 @@ describe('本地草稿', () => {
     const draft = h.session.loadDraft()
     expect(draft?.name).toBe('销售看板')
     expect(draft?.version).toBe(3)
-    expect(draft?.layout.version).toBe('1.0')
+    expect(draft?.layout.version).toBe('2.0')
     expect(localStorage.getItem('bi_editor_draft_dash_new')).toBeTruthy()
 
     h.session.clearDraft()
@@ -471,6 +480,42 @@ describe('看板会话', () => {
     vi.mocked(updateDashboard).mockRejectedValueOnce(new Error('server error'))
 
     await expect(h.session.saveDashboard()).rejects.toThrow('server error')
+    expect(h.isSaving.value).toBe(false)
+  })
+
+  it('静默保存跳过缩略图、不弹成功提示，并透传 silent 标记', async () => {
+    const h = createHarness()
+    h.currentDashboardId.value = 11
+    h.dashboardVersion.value = 3
+    h.isDirty.value = true
+    vi.mocked(updateDashboard).mockResolvedValueOnce(
+      api(makeDashboard({ id: 11, name: '看板', version: 4 })),
+    )
+
+    const saved = await h.session.saveDashboard({ silent: true, withThumbnail: false })
+
+    expect(saved).toBe(true)
+    expect(h.captureThumbnail).not.toHaveBeenCalled()
+    expect(vi.mocked(updateDashboard).mock.calls[0][2]).toEqual({ silent: true })
+    expect(ElMessage.success).not.toHaveBeenCalled()
+    expect(h.isDirty.value).toBe(false)
+  })
+
+  it('静默保存遇到版本冲突时不弹确认框，保留未保存状态并返回 false', async () => {
+    const h = createHarness()
+    h.currentDashboardId.value = 11
+    h.dashboardVersion.value = 3
+    h.isDirty.value = true
+    vi.mocked(updateDashboard).mockRejectedValueOnce({
+      response: { status: 409, data: { code: 50007 } },
+    })
+
+    const saved = await h.session.saveDashboard({ silent: true })
+
+    expect(saved).toBe(false)
+    expect(ElMessageBox.confirm).not.toHaveBeenCalled()
+    expect(updateDashboard).toHaveBeenCalledTimes(1)
+    expect(h.isDirty.value).toBe(true)
     expect(h.isSaving.value).toBe(false)
   })
 })

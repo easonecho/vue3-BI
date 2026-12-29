@@ -37,7 +37,14 @@ describe('resolveExportTarget', () => {
     document.body.innerHTML = ''
   })
 
-  it('优先匹配预览页画布 .dashboard-canvas', () => {
+  it('优先匹配 12 栅格预览画布 .dashboard-grid-canvas', () => {
+    const canvas = document.createElement('div')
+    canvas.className = 'dashboard-grid-canvas'
+    document.body.appendChild(canvas)
+    expect(resolveExportTarget()).toBe(canvas)
+  })
+
+  it('兼容旧版绝对定位画布 .dashboard-canvas', () => {
     const canvas = document.createElement('div')
     canvas.className = 'dashboard-canvas'
     document.body.appendChild(canvas)

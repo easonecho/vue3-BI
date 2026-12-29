@@ -71,6 +71,11 @@ export const useLinkageStore = defineStore('linkage', () => {
     linkFilters.value = [];
   }
 
+  /** 批量设置联动筛选（跨看板跳转恢复筛选值） */
+  function setLinkFilters(filters: LinkFilter[]) {
+    linkFilters.value = filters.map((item) => ({ ...item }));
+  }
+
   /** 压入一层钻取 */
   function pushDrill(componentId: string, field: string, value: string) {
     const stack = drillStates.value[componentId] ?? [];
@@ -97,6 +102,11 @@ export const useLinkageStore = defineStore('linkage', () => {
     const rest = { ...drillStates.value };
     delete rest[componentId];
     drillStates.value = rest;
+  }
+
+  /** 清空全部组件的钻取栈（预览工具栏「复位联动」用） */
+  function clearAllDrill() {
+    drillStates.value = {};
   }
 
   function getDrillStack(componentId: string): DrillFilter[] {
@@ -218,9 +228,11 @@ export const useLinkageStore = defineStore('linkage', () => {
     toggleLinkFilter,
     clearLinkFiltersBySource,
     clearLinkFilters,
+    setLinkFilters,
     pushDrill,
     popDrill,
     resetDrill,
+    clearAllDrill,
     getDrillStack,
     getDrillField,
   };

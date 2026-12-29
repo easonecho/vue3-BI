@@ -30,6 +30,9 @@
     <DashboardGrid
       :items="list"
       :loading="loading"
+      :approval-required="approvalConfig.required"
+      :can-approve="approvalConfig.canApprove"
+      :current-user-id="userStore.userInfo?.id"
       @preview="handlePreview"
       @edit="handleEdit"
       @toggle-favorite="handleToggleFavorite"
@@ -126,9 +129,11 @@ import DataLineage from '@/views/system/datasets/components/DataLineage.vue'
 import { useDashboardList } from './composables/useDashboardList'
 import { useDashboardActions } from './composables/useDashboardActions'
 import { readRecentDashboards, type RecentDashboard } from '@/utils/recent-dashboards'
+import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
 const { t } = useI18n()
+const userStore = useUserStore()
 const recentDashboards = ref<RecentDashboard[]>([])
 
 const {
@@ -174,6 +179,8 @@ const {
   saveTplTarget,
   lineageVisible,
   lineageTarget,
+  approvalConfig,
+  loadApprovalConfig,
   handleEdit,
   handlePreview,
   openCreateDialog,
@@ -192,6 +199,7 @@ const {
 
 onMounted(() => {
   recentDashboards.value = readRecentDashboards()
+  void loadApprovalConfig()
   void init()
 })
 </script>

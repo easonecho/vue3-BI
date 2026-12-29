@@ -23,6 +23,13 @@
         </el-select>
       </div>
 
+      <!-- 计算字段入口：编辑器内直接添加计算度量 -->
+      <div v-if="store.selectedComponent.dataSource.datasetId" class="form-item">
+        <el-button size="small" @click="openCalcDialog">{{
+          t('editorUi.data.calcField')
+        }}</el-button>
+      </div>
+
       <!-- 字段映射(根据 dataBindingSchema 动态渲染) -->
       <template v-if="store.selectedComponent.dataSource.datasetId">
         <div v-if="dataBindingFields.length > 0" class="section-title" style="margin-top: 16px">
@@ -62,6 +69,132 @@
               >{{ t('editorUi.data.applyDefaultAggregate') }}</el-button
             >
           </div>
+        </div>
+      </template>
+
+      <!-- 图表级过滤器：维度值 / 度量条件 / 时间区间, 仅作用于当前组件 -->
+      <template v-if="store.selectedComponent.dataSource.datasetId">
+        <div class="section-title" style="margin-top: 16px">
+          {{ t('editorUi.data.chartFilters') }}
+        </div>
+        <div class="linkage-tip">{{ t('editorUi.data.chartFiltersTip') }}</div>
+        <div v-for="row in filterRows" :key="row.id" class="linkage-row filter-row">
+          <el-select
+            v-model="row.field"
+            size="small"
+            filterable
+            :placeholder="t('editorUi.data.filterField')"
+            class="filter-field"
+            @change="commitFilterRows"
+          >
+            <el-option v-for="name in datasetFields" :key="name" :label="name" :value="name" />
+          </el-select>
+          <el-select
+            v-model="row.operator"
+            size="small"
+            class="filter-operator"
+            @change="commitFilterRows"
+          >
+            <el-option
+              v-for="op in FILTER_OPERATOR_OPTIONS"
+              :key="op.value"
+              :label="op.label"
+              :value="op.value"
+            />
+          </el-select>
+          <template v-if="!isNullaryOperator(row.operator)">
+            <!-- 多选值 (in / notIn) -->
+            <el-select
+              v-if="row.operator === 'in' || row.operator === 'notIn'"
+              v-model="row.values"
+              size="small"
+              multiple
+              filterable
+              allow-create
+              default-first-option
+              :placeholder="t('editorUi.data.filterMultiValue')"
+              class="filter-value"
+              @change="commitFilterRows"
+            />
+            <!-- 时间/数值区间 (between) -->
+            <template v-else-if="row.operator === 'between'">
+              <el-input
+                v-model="row.start"
+                size="small"
+                :placeholder="t('editorUi.data.filterRangeStart')"
+                class="filter-value"
+                @change="commitFilterRows"
+              />
+              <el-input
+                v-model="row.end"
+                size="small"
+                :placeholder="t('editorUi.data.filterRangeEnd')"
+                class="filter-value"
+                @change="commitFilterRows"
+              />
+            </template>
+            <!-- 单值 -->
+            <el-input
+              v-else
+              v-model="row.value"
+              size="small"
+              clearable
+              :placeholder="t('editorUi.data.filterValue')"
+              class="filter-value"
+              @change="commitFilterRows"
+            />
+          </template>
+          <el-button link type="danger" size="small" @click="removeFilterRow(row.id)">{{
+            t('editorUi.data.delete')
+          }}</el-button>
+        </div>
+        <div class="form-item">
+          <el-button size="small" @click="addFilterRow">{{
+            t('editorUi.data.addFilter')
+          }}</el-button>
+        </div>
+      </template>
+
+      <!-- 下钻层级配置：点击维度值逐层下钻 (预览/分享页生效) -->
+      <template v-if="showDrillConfig && store.selectedComponent.dataSource.datasetId">
+        <div class="section-title" style="margin-top: 16px">
+          {{ t('editorUi.data.drillLevels') }}
+        </div>
+        <div class="linkage-tip">{{ t('editorUi.data.drillTip') }}</div>
+        <div v-for="(field, idx) in drillRows" :key="idx" class="linkage-row">
+          <span class="drill-index">L{{ idx + 1 }}</span>
+          <el-select
+            v-model="drillRows[idx]"
+            size="small"
+            filterable
+            :placeholder="t('editorUi.data.selectField', { label: t('editorUi.data.drillLevel') })"
+            class="linkage-field"
+            @change="commitDrillRows"
+          >
+            <el-option v-for="name in datasetFields" :key="name" :label="name" :value="name" />
+          </el-select>
+          <el-button
+            link
+            size="small"
+            :disabled="idx === 0"
+            @click="moveDrillRow(idx, -1)"
+            >{{ t('editorUi.data.moveUp') }}</el-button
+          >
+          <el-button
+            link
+            size="small"
+            :disabled="idx === drillRows.length - 1"
+            @click="moveDrillRow(idx, 1)"
+            >{{ t('editorUi.data.moveDown') }}</el-button
+          >
+          <el-button link type="danger" size="small" @click="removeDrillRow(idx)">{{
+            t('editorUi.data.delete')
+          }}</el-button>
+        </div>
+        <div class="form-item">
+          <el-button size="small" @click="addDrillRow">{{
+            t('editorUi.data.addLevel')
+          }}</el-button>
         </div>
       </template>
 
@@ -147,17 +280,73 @@
   </div>
 
   <el-empty v-else :description="t('editorUi.data.empty')" :image-size="100" />
+
+  <!-- 计算字段对话框：从编辑器内直接为数据集添加计算度量 -->
+  <el-dialog
+    v-model="calcDialogVisible"
+    :title="t('editorUi.data.calcFieldTitle')"
+    width="480px"
+    append-to-body
+  >
+    <div class="form-item">
+      <label>{{ t('editorUi.data.calcFieldName') }}</label>
+      <el-input
+        v-model="calcForm.name"
+        :placeholder="t('editorUi.data.calcFieldNamePlaceholder')"
+        maxlength="64"
+      />
+    </div>
+    <div class="form-item">
+      <label>{{ t('editorUi.data.calcFieldExpression') }}</label>
+      <el-input
+        v-model="calcForm.expression"
+        type="textarea"
+        :rows="3"
+        :placeholder="t('editorUi.data.calcFieldExpressionPlaceholder')"
+      />
+    </div>
+    <div class="linkage-tip">{{ t('editorUi.data.calcFieldHint') }}</div>
+    <template #footer>
+      <el-button size="small" @click="handleValidateExpression">{{
+        t('editorUi.data.validateExpression')
+      }}</el-button>
+      <el-button size="small" @click="calcDialogVisible = false">{{
+        t('editorUi.data.cancel')
+      }}</el-button>
+      <el-button
+        type="primary"
+        size="small"
+        :loading="calcSaving"
+        :disabled="!calcForm.name.trim() || !calcForm.expression.trim()"
+        @click="handleSaveCalcField"
+        >{{ t('editorUi.data.save') }}</el-button
+      >
+    </template>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { useBiEditorStore } from '@/stores/bi-editor'
 import { getDefinition } from '@/views/bi-editor/component-defs'
 import type { DataBindingField } from '@/views/bi-editor/component-defs/types'
-import { getDatasetList, type DatasetField } from '@/api/dataset'
-import { useDatasetBinding } from '../../composables/useDatasetBinding'
+import {
+  getDatasetList,
+  getDatasetDetail,
+  updateDataset,
+  validateCalcExpression,
+  type DatasetField,
+} from '@/api/dataset'
+import { useDatasetBinding, triggerDatasetRefresh, invalidateDatasetCache } from '../../composables/useDatasetBinding'
+import { remapDataConfig } from '../../composables/dataset-remap'
+import {
+  isNullaryOperator,
+  normalizeChartFilters,
+  type ChartFilterDef,
+  type ChartFilterOperator,
+} from '../../composables/chart-filters'
 import {
   AGGREGATE_LABELS,
   FORMAT_LABELS,
@@ -225,14 +414,39 @@ const {
 const previewRows = computed(() => datasetRows.value.slice(0, 5))
 const previewFields = computed(() => datasetFields.value)
 
-/** 切换数据集 */
-function handleDatasetChange(datasetId: number | null) {
-  if (!store.selectedId) return
-  store.updateComponent(store.selectedId, {
-    dataSource: { datasetId },
-    // 🔑 切换数据集时清空字段映射,避免旧字段名残留
-    dataConfig: {},
-  })
+/** 切换数据集: 新数据集与旧配置同名的映射字段/过滤器自动保留, 其余丢弃 */
+async function handleDatasetChange(datasetId: number | null) {
+  if (!store.selectedId || !store.selectedComponent) return
+  if (!datasetId) {
+    store.updateComponent(store.selectedId, {
+      dataSource: { datasetId: null },
+      dataConfig: {},
+    })
+    return
+  }
+  try {
+    const detail = await getDatasetDetail(datasetId)
+    const rawFields = detail.data?.fields
+    const fieldDefs: DatasetField[] = Array.isArray(rawFields) ? (rawFields as DatasetField[]) : []
+    const names = new Set<string>()
+    for (const f of fieldDefs) {
+      if (f.name) names.add(f.name)
+      if (f.alias) names.add(f.alias)
+    }
+    store.updateComponent(store.selectedId, {
+      dataSource: { datasetId },
+      dataConfig: remapDataConfig(
+        { ...store.selectedComponent.dataConfig } as Record<string, unknown>,
+        [...names],
+      ),
+    })
+  } catch {
+    // 拉取新数据集字段失败时退回清空映射, 避免旧字段名残留
+    store.updateComponent(store.selectedId, {
+      dataSource: { datasetId },
+      dataConfig: {},
+    })
+  }
 }
 
 /** 读取字段映射值 */
@@ -412,6 +626,254 @@ function applyDefaultAggregate(slot: DataBindingField) {
   )
 }
 
+// ====== 图表级过滤器 (dataConfig.filters, 仅作用于当前组件) ======
+
+/** 操作符下拉选项 (复用明细钻取的操作符文案) */
+const FILTER_OPERATOR_OPTIONS: { value: ChartFilterOperator; label: string }[] = [
+  { value: 'eq', label: '=' },
+  { value: 'ne', label: '≠' },
+  { value: 'gt', label: '>' },
+  { value: 'gte', label: '≥' },
+  { value: 'lt', label: '<' },
+  { value: 'lte', label: '≤' },
+  { value: 'like', label: t('editorUi.operator.match') },
+  { value: 'in', label: t('editorUi.operator.contains') },
+  { value: 'notIn', label: t('editorUi.operator.notContains') },
+  { value: 'between', label: t('editorUi.operator.between') },
+  { value: 'isNull', label: t('editorUi.operator.isNull') },
+  { value: 'notNull', label: t('editorUi.operator.notNull') },
+]
+
+interface FilterRow {
+  id: number
+  field: string
+  operator: ChartFilterOperator
+  /** 单值 (eq/ne/gt/gte/lt/lte/like) */
+  value: string
+  /** 多选值 (in/notIn) */
+  values: string[]
+  /** 区间 (between) */
+  start: string
+  end: string
+}
+
+let filterRowSeq = 0
+const filterRows = ref<FilterRow[]>([])
+
+/** 已保存过滤条件 → 本地编辑行 */
+function toFilterRow(def: ChartFilterDef): FilterRow {
+  const row: FilterRow = {
+    id: ++filterRowSeq,
+    field: def.field,
+    operator: def.operator,
+    value: '',
+    values: [],
+    start: '',
+    end: '',
+  }
+  if (isNullaryOperator(def.operator)) return row
+  if (def.operator === 'between' && Array.isArray(def.value)) {
+    row.start = def.value[0] !== undefined ? String(def.value[0]) : ''
+    row.end = def.value[1] !== undefined ? String(def.value[1]) : ''
+  } else if (Array.isArray(def.value)) {
+    row.values = def.value.map(String)
+  } else if (def.value !== undefined) {
+    row.value = String(def.value)
+  }
+  return row
+}
+
+function syncFilterRows() {
+  const filters = normalizeChartFilters(store.selectedComponent?.dataConfig?.filters)
+  filterRows.value = filters.map(toFilterRow)
+}
+
+/** 提交本地编辑行 → dataConfig.filters; 字段或值为空的行不生效 */
+function commitFilterRows() {
+  if (!store.selectedId || !store.selectedComponent) return
+  const filters: ChartFilterDef[] = []
+  for (const row of filterRows.value) {
+    const field = row.field.trim()
+    if (!field) continue
+    if (isNullaryOperator(row.operator)) {
+      filters.push({ id: String(row.id), field, operator: row.operator })
+    } else if (row.operator === 'in' || row.operator === 'notIn') {
+      const list = row.values.map((v) => v.trim()).filter(Boolean)
+      if (list.length > 0)
+        filters.push({ id: String(row.id), field, operator: row.operator, value: list })
+    } else if (row.operator === 'between') {
+      const start = row.start.trim()
+      const end = row.end.trim()
+      if (!start && !end) continue
+      // 只有单边时退化为单边区间 (下界或上界)
+      const pair = start && end ? [start, end] : start ? [start] : [end]
+      filters.push({ id: String(row.id), field, operator: 'between', value: pair })
+    } else {
+      const value = row.value.trim()
+      if (!value) continue
+      filters.push({ id: String(row.id), field, operator: row.operator, value })
+    }
+  }
+  store.updateComponent(store.selectedId, {
+    dataConfig: { ...store.selectedComponent.dataConfig, filters },
+  })
+}
+
+function addFilterRow() {
+  filterRows.value.push({
+    id: ++filterRowSeq,
+    field: '',
+    operator: 'eq',
+    value: '',
+    values: [],
+    start: '',
+    end: '',
+  })
+}
+
+function removeFilterRow(id: number) {
+  filterRows.value = filterRows.value.filter((row) => row.id !== id)
+  commitFilterRows()
+}
+
+watch(
+  [() => store.selectedId, () => store.selectedComponent?.dataConfig?.filters],
+  () => syncFilterRows(),
+  { immediate: true },
+)
+
+// ====== 下钻层级配置 (dataConfig.drillFields, 点击维度值逐层下钻) ======
+
+/** 支持下钻的图表类型 (与 aggregate-spec 的 drillFields 映射保持一致) */
+const DRILL_SUPPORT_TYPES = new Set([
+  'bar-chart',
+  'area-chart',
+  'line-chart',
+  'combo-chart',
+  'pie-chart',
+  'pie-rose-chart',
+])
+
+const showDrillConfig = computed(() => DRILL_SUPPORT_TYPES.has(store.selectedComponent?.type ?? ''))
+
+const drillRows = ref<string[]>([])
+
+function syncDrillRows() {
+  const value = store.selectedComponent?.dataConfig?.drillFields
+  drillRows.value = Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string' && !!item)
+    : []
+}
+
+function commitDrillRows() {
+  if (!store.selectedId || !store.selectedComponent) return
+  const fields = drillRows.value.map((f) => f.trim()).filter(Boolean)
+  store.updateComponent(store.selectedId, {
+    dataConfig: { ...store.selectedComponent.dataConfig, drillFields: fields },
+  })
+}
+
+function addDrillRow() {
+  drillRows.value.push('')
+}
+
+function removeDrillRow(idx: number) {
+  drillRows.value.splice(idx, 1)
+  commitDrillRows()
+}
+
+function moveDrillRow(idx: number, delta: number) {
+  const target = idx + delta
+  if (target < 0 || target >= drillRows.value.length) return
+  const next = [...drillRows.value]
+  const tmp = next[idx]
+  next[idx] = next[target]
+  next[target] = tmp
+  drillRows.value = next
+  commitDrillRows()
+}
+
+watch(
+  [() => store.selectedId, () => store.selectedComponent?.dataConfig?.drillFields],
+  () => syncDrillRows(),
+  { immediate: true },
+)
+
+// ====== 计算字段 (编辑器内为数据集添加计算度量) ======
+
+const calcDialogVisible = ref(false)
+const calcSaving = ref(false)
+const calcForm = reactive({ name: '', expression: '' })
+
+function openCalcDialog() {
+  calcForm.name = ''
+  calcForm.expression = ''
+  calcDialogVisible.value = true
+}
+
+/** fields 可能是 JSON 字符串或数组 (与 useDatasetSemantics 的 normalizeFields 一致) */
+function normalizeDatasetFields(fields: unknown): DatasetField[] {
+  if (Array.isArray(fields)) return fields as DatasetField[]
+  if (typeof fields === 'string' && fields.trim()) {
+    try {
+      const parsed = JSON.parse(fields)
+      return Array.isArray(parsed) ? (parsed as DatasetField[]) : []
+    } catch {
+      return []
+    }
+  }
+  return []
+}
+
+async function handleValidateExpression() {
+  const expression = calcForm.expression.trim()
+  if (!expression) return
+  try {
+    const res = await validateCalcExpression(expression, datasetFields.value)
+    const result = res.data
+    if (result?.valid) ElMessage.success(t('editorUi.data.expressionValid'))
+    else ElMessage.warning(result?.error || t('editorUi.data.expressionInvalid'))
+  } catch {
+    ElMessage.error(t('editorUi.data.validateFailed'))
+  }
+}
+
+async function handleSaveCalcField() {
+  const datasetId = store.selectedComponent?.dataSource?.datasetId
+  const name = calcForm.name.trim()
+  const expression = calcForm.expression.trim()
+  if (!datasetId || !name || !expression) return
+  calcSaving.value = true
+  try {
+    const detail = await getDatasetDetail(datasetId)
+    const fields = normalizeDatasetFields(detail.data?.fields)
+    if (fields.some((f) => f.name === name || (f.alias && f.alias === name))) {
+      ElMessage.warning(t('editorUi.data.calcFieldNameExists'))
+      return
+    }
+    fields.push({
+      name,
+      alias: '',
+      type: 'number',
+      visible: true,
+      computed: true,
+      expression,
+      role: 'measure',
+    })
+    const updated = await updateDataset(datasetId, { fields })
+    // 语义层与数据缓存同步刷新, 图表立即拿到含新字段的取数结果
+    registerDatasetSemantics([updated.data])
+    invalidateDatasetCache(datasetId)
+    triggerDatasetRefresh()
+    ElMessage.success(t('editorUi.data.calcFieldSaved'))
+    calcDialogVisible.value = false
+  } catch {
+    // 拦截器已 toast
+  } finally {
+    calcSaving.value = false
+  }
+}
+
 /** 选中已绑定数据集的组件时, 预加载语义层元数据 (模块级只请求一次) */
 watch(
   () => store.selectedComponent?.dataSource?.datasetId,
@@ -496,6 +958,34 @@ watch(
   flex: none;
   color: var(--bi-text-muted, #6b7280);
   font-size: 12px;
+}
+
+/* 过滤器行: 字段 + 操作符 + 值(可能多输入) 三段布局 */
+.filter-row {
+  flex-wrap: wrap;
+}
+
+.filter-row .filter-field {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.filter-row .filter-operator {
+  flex: 0 0 86px;
+  min-width: 0;
+}
+
+.filter-row .filter-value {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 下钻层级序号 */
+.drill-index {
+  flex: none;
+  width: 24px;
+  font-size: 12px;
+  color: var(--bi-text-muted, #6b7280);
 }
 
 .loading-hint {

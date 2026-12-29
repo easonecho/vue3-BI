@@ -13,6 +13,9 @@ export const textBaseSchema: PropField[] = [
     },
     type: 'textarea',
     default: t('editorMaterial.ui.textContent'),
+    get tip() {
+      return t('editorMaterial.ui.textInterpolationTip')
+    },
   },
   {
     key: 'fontSize',

@@ -1,84 +1,79 @@
 <template>
-  <div
-    ref="wrapperRef"
-    class="dashboard-screen-wrapper"
-    :class="{ 'is-scrollable': verticallyScrollable }"
-  >
-    <!-- 设计稿画布层：按设计稿原始尺寸渲染，用 scale 自适应屏幕 -->
-    <div class="dashboard-screen-stage" :style="stageStyle">
-      <div class="dashboard-screen-inner" :style="innerStyle">
-        <div class="dashboard-canvas" :style="canvasStyle">
-          <div
-            v-for="comp in visibleSortedComponents"
-            :key="comp.id"
-            class="dashboard-comp"
-            :style="getCompStyle(comp)"
-          >
-            <ComponentRenderer :component="comp" />
-          </div>
-        </div>
+  <div ref="wrapperRef" class="dashboard-screen-wrapper">
+    <!-- 12 栅格流式画布：宽度随容器等比变化，高度由打包结果决定 -->
+    <div class="dashboard-grid-canvas" :style="canvasStyle">
+      <div
+        v-for="comp in visibleSortedComponents"
+        :key="comp.id"
+        class="dashboard-comp"
+        :style="getCompStyle(comp)"
+      >
+        <ComponentRenderer :component="comp" />
       </div>
     </div>
-
-    <!-- 竖屏提示：大屏画布在手机竖屏下过小，引导横屏查看 -->
-    <div class="rotate-hint">{{ t('previewPage.rotateHint') }}</div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { useBiEditorStore } from '@/stores/bi-editor'
 import ComponentRenderer from '@/views/bi-editor/components/canvas/ComponentRenderer.vue'
+import { hiddenComponentIds } from '@/views/bi-editor/composables/tab-container'
 import type { ComponentInstance } from '@/views/bi-editor/types'
 import {
-  computeDashboardScale,
-  isDashboardVerticallyScrollable,
-} from '@/views/preview/utils/dashboard-fit'
+  isMobileGridWidth,
+  packGrid,
+  packMobileGrid,
+  rectToGridPlacement,
+  type GridItemInput,
+} from '@/views/bi-editor/utils/grid-layout'
 
-const { t } = useI18n()
 const store = useBiEditorStore()
 const wrapperRef = ref<HTMLElement | null>(null)
 
-// 设计稿尺寸（画布编辑时设定的 width/height）
-const designWidth = computed(() => store.canvas.width || 1920)
-const designHeight = computed(() => store.canvas.height || 1080)
-
-// 🔑 自适应缩放：监听容器尺寸；宽屏完整显示，竖屏窄屏适配宽度
-const wrapperSize = ref({ w: 0, h: 0 })
+// 容器宽度：流式栅格按实际宽度计算列宽；移动端自动单列
+const containerWidth = ref(0)
 let resizeObserver: ResizeObserver | null = null
 
-const scale = computed(() =>
-  computeDashboardScale({
-    viewportWidth: wrapperSize.value.w,
-    viewportHeight: wrapperSize.value.h,
-    designWidth: designWidth.value,
-    designHeight: designHeight.value,
-  }),
+/** 参与渲染的可见组件（Tab 轮播容器非当前页组件隐藏），按 zIndex 升序 */
+const visibleSortedComponents = computed<ComponentInstance[]>(() =>
+  store.components
+    .filter((c) => c.visible && !hiddenComponentIds(store.components as never).has(c.id))
+    .sort((a, b) => a.zIndex - b.zIndex),
 )
 
-/** 缩放后画布高于视口时（竖屏长画布）允许纵向滚动，避免内容被裁剪 */
-const verticallyScrollable = computed(() =>
-  isDashboardVerticallyScrollable(designHeight.value, scale.value, wrapperSize.value.h),
+/** 打包输入：优先使用持久化的栅格定位，缺失时按设计稿像素迁移 */
+const gridItems = computed<GridItemInput[]>(() =>
+  visibleSortedComponents.value.map((comp) => ({
+    id: comp.id,
+    grid:
+      comp.grid ??
+      rectToGridPlacement(
+        comp.x,
+        comp.width,
+        comp.y,
+        store.canvas.width || 1920,
+        store.gridConfig,
+      ),
+    height: comp.height,
+  })),
 )
 
-/** 舞台层占据缩放后的真实尺寸，让纵向滚动与居中基于缩放结果 */
-const stageStyle = computed(() => ({
-  width: `${designWidth.value * scale.value}px`,
-  height: `${designHeight.value * scale.value}px`,
-}))
+/** 流式打包结果：桌面/平板按 12 列，移动端单列堆叠 */
+const packed = computed(() => {
+  const width = Math.max(1, containerWidth.value || store.canvas.width || 1920)
+  return isMobileGridWidth(width)
+    ? packMobileGrid(gridItems.value, width, store.gridConfig)
+    : packGrid(gridItems.value, width, store.gridConfig)
+})
 
-const innerStyle = computed(() => ({
-  width: `${designWidth.value}px`,
-  height: `${designHeight.value}px`,
-  transform: `scale(${scale.value})`,
-  transformOrigin: 'top left',
-}))
+/** 画布高度 = 内容高度（无组件时保留最小高度避免塌陷） */
+const canvasHeight = computed(() => Math.max(1, packed.value.contentHeight))
 
 const canvasStyle = computed(() => {
   const s: Record<string, string> = {
-    width: `${designWidth.value}px`,
-    height: `${designHeight.value}px`,
+    width: '100%',
+    height: `${canvasHeight.value}px`,
     backgroundColor: store.canvas.backgroundColor || '#0d0d0f',
   }
   if (store.canvas.backgroundImage) {
@@ -90,26 +85,23 @@ const canvasStyle = computed(() => {
 })
 
 function getCompStyle(comp: ComponentInstance) {
+  const rect = packed.value.byId.get(comp.id)
+  if (!rect) return { display: 'none' }
   return {
     position: 'absolute' as const,
-    left: `${comp.x}px`,
-    top: `${comp.y}px`,
-    width: `${comp.width}px`,
-    height: `${comp.height}px`,
+    left: `${rect.x}px`,
+    top: `${rect.y}px`,
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
     zIndex: comp.zIndex,
   }
 }
-
-// 可见组件按 zIndex 升序排列（zIndex 小的在底层）
-const visibleSortedComponents = computed<ComponentInstance[]>(() =>
-  store.components.filter((c) => c.visible).sort((a, b) => a.zIndex - b.zIndex),
-)
 
 onMounted(() => {
   if (wrapperRef.value) {
     resizeObserver = new ResizeObserver((entries) => {
       const e = entries[0]
-      wrapperSize.value = { w: e.contentRect.width, h: e.contentRect.height }
+      containerWidth.value = e.contentRect.width
     })
     resizeObserver.observe(wrapperRef.value)
   }
@@ -121,92 +113,34 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="less">
-/* 大屏容器：铺满父级，flex 居中画布，背景使用主题变量 */
+/* 大屏容器：占满父级，内容高于视口时纵向滚动 */
 .dashboard-screen-wrapper {
   width: 100%;
   height: 100%;
-  /* 作为纵向 flex 子项（分享页带标题栏）时占满剩余空间 */
   flex: 1 1 auto;
   min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: var(--bi-bg);
   position: relative;
-
-  /* 极淡网格背景，与全局风格统一 */
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-image:
-      linear-gradient(var(--bi-grid-color) 1px, transparent 1px),
-      linear-gradient(90deg, var(--bi-grid-color) 1px, transparent 1px);
-    background-size: var(--bi-grid-size) var(--bi-grid-size);
-    pointer-events: none;
-  }
 }
 
-/* 舞台层：占据缩放后的真实尺寸，参与居中/纵向滚动 */
-.dashboard-screen-stage {
-  flex-shrink: 0;
+/* 流式栅格画布：宽度随容器变化，组件由打包结果绝对定位 */
+.dashboard-grid-canvas {
   position: relative;
-}
-
-/* 缩放层：固定设计稿尺寸，由 transform: scale 自适应 */
-.dashboard-screen-inner {
-  position: absolute;
-  left: 0;
-  top: 0;
-}
-
-/* 画布本体：设计稿尺寸，组件绝对定位，克制阴影 */
-.dashboard-canvas {
-  position: relative;
-  overflow: hidden;
-  box-shadow: var(--bi-shadow-md);
-  border: 1px solid var(--bi-border-color);
-  border-radius: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .dashboard-comp {
   position: absolute;
 }
 
-/* 竖屏长画布：允许纵向滚动，画布顶部对齐 */
-.dashboard-screen-wrapper.is-scrollable {
-  overflow-x: hidden;
-  overflow-y: auto;
-  /* 预留滚动条槽位，避免出现/消失引起宽度与缩放反复抖动 */
-  scrollbar-gutter: stable;
-  align-items: flex-start;
-  padding: 12px 0;
-  box-sizing: border-box;
-}
-
-/* 横屏提示：仅手机竖屏显示 */
-.rotate-hint {
-  display: none;
-}
-
-@media (max-width: 768px) and (orientation: portrait) {
-  .rotate-hint {
-    position: fixed;
-    bottom: 16px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    padding: 6px 14px;
-    border-radius: 999px;
-    background: var(--bi-glass-bg);
-    border: 1px solid var(--bi-glass-border);
-    color: var(--bi-text-secondary);
-    font-size: 12px;
-    white-space: nowrap;
-    pointer-events: none;
-    z-index: 5;
+/* 移动端：预留少量边距，避免图表/表格贴边 */
+@media (max-width: 768px) {
+  .dashboard-screen-wrapper {
+    padding: 8px;
+    box-sizing: border-box;
   }
 }
 </style>

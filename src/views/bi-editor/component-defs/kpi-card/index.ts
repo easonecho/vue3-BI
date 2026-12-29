@@ -1,5 +1,6 @@
 import type { ComponentDefinition } from '../types'
 import { aggregatePropField } from '../types'
+import { dataRefreshSchema } from '../schema/data-refresh'
 import Widget from './Widget.vue'
 
 import i18n from '@/i18n'
@@ -258,6 +259,7 @@ export const kpiCardDefinition: ComponentDefinition = {
         return t('editorMaterial.ui.style')
       },
     },
+    ...dataRefreshSchema,
   ],
   defaultStyle: {},
   supportsDataBinding: true,

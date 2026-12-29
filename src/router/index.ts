@@ -46,6 +46,16 @@ const router = createRouter({
           meta: { title: '看板管理', titleKey: 'routerTitles.dashboard', requiresAuth: true },
         },
         {
+          path: 'dashboard/approvals',
+          name: 'DashboardApprovals',
+          component: () => import('@/views/dashboard/approvals.vue'),
+          meta: {
+            title: '审批中心',
+            titleKey: 'routerTitles.dashboardApprovals',
+            requiresAuth: true,
+          },
+        },
+        {
           path: 'dashboard-templates',
           name: 'DashboardTemplates',
           component: () => import('@/views/dashboard-templates/index.vue'),

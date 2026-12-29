@@ -1,7 +1,7 @@
 /**
  * 仪表板管理模块 API
  */
-import { get, post, put, del } from '@/utils/request'
+import { get, post, put, del, type RequestOptions } from '@/utils/request'
 import type { Dashboard, PageQuery } from './types'
 import type { PaginateData } from '@/utils/request'
 
@@ -53,9 +53,13 @@ export function createDashboard(data: CreateDashboardParams) {
   return post<Dashboard>('/api/dashboards', data)
 }
 
-/** 更新仪表板 */
-export function updateDashboard(id: number, data: Partial<Dashboard>) {
-  return put<Dashboard>(`/api/dashboards/${id}`, data)
+/** 更新仪表板（config 可传 { silent: true } 用于自动保存等静默场景） */
+export function updateDashboard(
+  id: number,
+  data: Partial<Dashboard>,
+  config?: RequestOptions,
+) {
+  return put<Dashboard>(`/api/dashboards/${id}`, data, config)
 }
 
 /** 删除仪表板 */
@@ -76,6 +80,36 @@ export function toggleFavorite(id: number) {
 /** 移动仪表板到分组 (P2-3: groupId=null 表示移出分组) */
 export function moveDashboardToGroup(id: number, groupId: number | null) {
   return put<Dashboard>(`/api/dashboards/${id}`, { groupId })
+}
+
+/** 正在编辑看板的用户 */
+export interface DashboardEditor {
+  userId: number
+  username: string
+  nickname?: string
+  editingAt: string
+}
+
+export interface DashboardPresenceData {
+  users: DashboardEditor[]
+  ttlMs: number
+}
+
+/** 编辑器 presence 心跳（10s 一次） */
+export function heartbeatDashboardPresence(id: number) {
+  return post<null>(`/api/dashboards/${id}/presence`, undefined, { silent: true })
+}
+
+/** 离开编辑器时清除 presence */
+export function leaveDashboardPresence(id: number) {
+  return del<null>(`/api/dashboards/${id}/presence`, undefined, { silent: true })
+}
+
+/** 查询当前正在编辑该看板的其他用户 */
+export function getDashboardPresence(id: number) {
+  return get<DashboardPresenceData>(`/api/dashboards/${id}/presence`, undefined, {
+    silent: true,
+  })
 }
 
 /** 看板授权项 (按用户或角色) */

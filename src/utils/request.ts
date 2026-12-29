@@ -9,6 +9,15 @@ import i18n from '@/i18n'
 import { doneProgress, startProgress } from '@/utils/progress'
 
 /**
+ * 🔑 请求可选项：在 axios 配置基础上扩展静默标记。
+ *   自动保存等后台任务使用，失败时不弹全局错误提示，避免打扰用户。
+ */
+export interface RequestOptions extends AxiosRequestConfig {
+  /** 静默请求：业务/网络错误均不弹全局 toast（错误仍会 reject） */
+  silent?: boolean
+}
+
+/**
  * 🔑 拦截器内部使用的重试标记（挂在 axios config 上，跨拦截器传递）。
  *   - __skipAuthRefresh: 该请求本身就是刷新请求，失败时不要再次触发刷新
  *   - __retried: 已经因 401 重放过，避免无限循环
@@ -296,7 +305,8 @@ request.interceptors.response.use(
       return res as unknown as AxiosResponse<ApiResult>
     }
     const message = localizedErrorMessage(res.code, res.message)
-    showToast(message)
+    // 🔑 静默请求（自动保存等）失败时不打扰用户
+    if (!(response.config as RequestOptions).silent) showToast(message)
     return Promise.reject(createApiError(message, res.code))
   },
   async (error) => {
@@ -317,6 +327,8 @@ request.interceptors.response.use(
     }
 
     const { response } = error
+    // 🔑 静默请求（自动保存等）失败时不弹任何 toast，仅 reject 交给调用方处理
+    const silent = Boolean((error.config as RequestOptions | undefined)?.silent)
     if (response) {
       attachBusinessCode(error, response)
       switch (response.status) {
@@ -353,7 +365,7 @@ request.interceptors.response.use(
             }
           }
           // refresh 失败或无 refresh token: 走登出流程
-          showToast(i18n.global.t('auth.loginExpired'))
+          if (!silent) showToast(i18n.global.t('auth.loginExpired'))
           removeToken()
           // 避免 pinia 循环依赖, 用事件通知应用层跳转登录页
           if (typeof window !== 'undefined') {
@@ -362,27 +374,29 @@ request.interceptors.response.use(
           break
         }
         case 403:
-          showToast(i18n.global.t('appMessages.request.forbidden'))
+          if (!silent) showToast(i18n.global.t('appMessages.request.forbidden'))
           break
         case 404:
-          showToast(i18n.global.t('appMessages.request.notFound'))
+          if (!silent) showToast(i18n.global.t('appMessages.request.notFound'))
           break
         case 500:
-          showToast(i18n.global.t('appMessages.request.serverError'))
+          if (!silent) showToast(i18n.global.t('appMessages.request.serverError'))
           break
         default: {
           const data = response.data as { code?: number; message?: string } | undefined
-          showToast(
-            data?.message || typeof data?.code === 'number'
-              ? localizedErrorMessage(data?.code, data?.message)
-              : i18n.global.t('appMessages.request.statusError', { status: response.status }),
-          )
+          if (!silent) {
+            showToast(
+              data?.message || typeof data?.code === 'number'
+                ? localizedErrorMessage(data?.code, data?.message)
+                : i18n.global.t('appMessages.request.statusError', { status: response.status }),
+            )
+          }
         }
       }
     } else if (error.message?.includes('timeout')) {
-      showToast(i18n.global.t('appMessages.request.timeout'))
+      if (!silent) showToast(i18n.global.t('appMessages.request.timeout'))
     } else {
-      showToast(i18n.global.t('appMessages.request.network'))
+      if (!silent) showToast(i18n.global.t('appMessages.request.network'))
     }
     return Promise.reject(error)
   },
@@ -391,7 +405,7 @@ request.interceptors.response.use(
 export function get<T = unknown>(
   url: string,
   params?: Record<string, unknown>,
-  config?: AxiosRequestConfig,
+  config?: RequestOptions,
 ): Promise<ApiResult<T>> {
   return request.get(url, { params, ...config }) as unknown as Promise<ApiResult<T>>
 }
@@ -399,7 +413,7 @@ export function get<T = unknown>(
 export function post<T = unknown>(
   url: string,
   data?: unknown,
-  config?: AxiosRequestConfig,
+  config?: RequestOptions,
 ): Promise<ApiResult<T>> {
   return request.post(url, data, config) as unknown as Promise<ApiResult<T>>
 }
@@ -407,7 +421,7 @@ export function post<T = unknown>(
 export function put<T = unknown>(
   url: string,
   data?: unknown,
-  config?: AxiosRequestConfig,
+  config?: RequestOptions,
 ): Promise<ApiResult<T>> {
   return request.put(url, data, config) as unknown as Promise<ApiResult<T>>
 }
@@ -415,7 +429,7 @@ export function put<T = unknown>(
 export function patch<T = unknown>(
   url: string,
   data?: unknown,
-  config?: AxiosRequestConfig,
+  config?: RequestOptions,
 ): Promise<ApiResult<T>> {
   return request.patch(url, data, config) as unknown as Promise<ApiResult<T>>
 }
@@ -423,7 +437,7 @@ export function patch<T = unknown>(
 export function del<T = unknown>(
   url: string,
   params?: Record<string, unknown>,
-  config?: AxiosRequestConfig,
+  config?: RequestOptions,
 ): Promise<ApiResult<T>> {
   return request.delete(url, { params, ...config }) as unknown as Promise<ApiResult<T>>
 }

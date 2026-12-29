@@ -24,6 +24,7 @@
         @update:auto-refresh-interval="autoRefreshInterval = $event"
         @back="handleBack"
         @refresh="handleRefresh()"
+        @reset-linkage="handleResetLinkage"
         @toggle-pure="togglePureMode"
         @toggle-fullscreen="toggleFullscreen"
         @reset-auto-refresh="resetAutoRefresh"
@@ -53,18 +54,29 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Menu } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import DashboardScreen from './components/DashboardScreen.vue'
 import PreviewToolbar from './components/PreviewToolbar.vue'
 import { usePreviewSession } from './composables/usePreviewSession'
 import { usePreviewToolbar } from './composables/usePreviewToolbar'
 import { useDashboardExport } from './composables/useDashboardExport'
 import { generateTemplateThumbnail } from './composables/useTemplateThumbnail'
+import { useLinkageStore } from '@/stores/linkage'
 
 const previewRootRef = ref<HTMLElement | null>(null)
 const { t } = useI18n()
 
 const { store, loading, loadError, refreshing, lastRefreshAt, handleRefresh, handleBack } =
   usePreviewSession({ onTemplateLoaded: generateTemplateThumbnail })
+
+const linkageStore = useLinkageStore()
+
+/** 复位联动：清空所有图表点击联动筛选与钻取栈 */
+function handleResetLinkage() {
+  linkageStore.clearLinkFilters()
+  linkageStore.clearAllDrill()
+  ElMessage.success(t('previewPage.linkageReset'))
+}
 
 const { exporting, exportPng, exportPdf } = useDashboardExport(() => store.dashboardName)
 

@@ -31,6 +31,8 @@ export default {
     rotateHint: 'Rotate your device for a better view',
     refreshManual: 'Refresh manually (R)',
     refresh: 'Refresh (R)',
+    resetLinkage: 'Reset linkage (clear all click filters and drill-down states)',
+    linkageReset: 'Linkage and drill-down states reset',
     showToolbar: 'Show toolbar (H)',
     pureMode: 'Pure mode (H)',
     exitFullscreen: 'Exit fullscreen (F/Esc)',
